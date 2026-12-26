@@ -5,6 +5,18 @@ An interactive 3D WebGPU / WebGL2 ski resort simulator built on real-world eleva
 **Live Demo:** https://liu-kai-1991.github.io/world-ski-resorts/  
 **Revelstoke Direct:** https://liu-kai-1991.github.io/world-ski-resorts/revelstoke
 
+[![Revelstoke Mountain Resort 3D Overhead View](assets/screenshots/revelstoke-overview.jpg)](https://liu-kai-1991.github.io/world-ski-resorts/revelstoke)
+
+---
+
+## Screenshots
+
+| World Atlas Home (`/`) | 3D Overhead Mountain View (`Z`) |
+| :---: | :---: |
+| ![World Map Home](assets/screenshots/world-map.jpg) | ![Revelstoke 3D Overhead View](assets/screenshots/revelstoke-overview.jpg) |
+| **PSIA Carving & Live Minimap** | **Bootpack / Walk Mode (`B`) & Trail Signage** |
+| ![PSIA Skiing on Revelstoke](assets/screenshots/psia-skiing.jpg) | ![Bootpack Walk Mode with Trail Intersection Sign](assets/screenshots/bootpack-walk.jpg) |
+
 ---
 
 ## Features
