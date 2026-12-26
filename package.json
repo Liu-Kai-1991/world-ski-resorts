@@ -1,17 +1,20 @@
 {
-  "name": "cold-smoke",
+  "name": "world-ski-resorts",
   "version": "1.0.0",
-  "description": "雪迹 Cold Smoke: an endless, chill downhill ski game in one HTML file. Every picture and sound is made by code.",
+  "description": "Ski Resort Explorer — interactive 3D WebGPU/WebGL2 ski resort simulator built on real-world topography and trail maps.",
   "license": "MIT",
   "private": true,
-  "homepage": "https://huisky.xyz/cold-smoke/play",
-  "repository": { "type": "git", "url": "https://github.com/huiskylabs/cold-smoke.git" },
+  "homepage": "https://liu-kai-1991.github.io/world-ski-resorts/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Liu-Kai-1991/world-ski-resorts.git"
+  },
   "scripts": {
     "build": "node build.js",
-    "check": "node tools/check-native.js",
-    "motion": "node tools/motion/run.js",
-    "start": "node build.js && node tools/serve.js",
-    "build:xhs": "node tools/build-xhs.js"
+    "build:fast": "MIN=0 node build.js",
+    "start": "MIN=0 node build.js && node tools/serve.js"
   },
-  "engines": { "node": ">=18" }
+  "engines": {
+    "node": ">=18"
+  }
 }
