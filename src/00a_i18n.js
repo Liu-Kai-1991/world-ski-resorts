@@ -66,6 +66,7 @@ const I18N = (() => {
     '光圈': 'Rings', '奖励': 'bonus', '罚时': 'penalty', ' 秒': ' s', '用时': 'Time', '光圈奖励': 'Ring bonus', '最快': 'Top',
     '最快 km/h': 'Top km/h', '滑行 km': 'Distance km', '落差 m': 'Drop m', '腾空 s': 'Air s', '腾空': 'Air', '线宽 = 速度 km/h': 'Line width = speed km/h',
     '漏掉的圈': 'Missed rings', '最快的一站': 'Fastest stage', '一路的速度': 'Speed along the run',
+    '雪山地图': 'Trail map', '山顶': 'Summit', '慢': 'Slow', '中': 'Mid', '快': 'Fast',
     '正在画这条线…': 'Drawing your line…', '截图或保存，发给朋友': 'Take a screenshot or save it, and send it to a friend', '这张卡没画出来': 'This card could not be drawn',
     '这里存不了图，截图就好': 'Saving is not possible here: take a screenshot instead', '保存图片': 'Save image', '关闭': 'Close',
     // ---- the runs (Course: SEG_NAMES), the hours, the weather, the views, the animals
@@ -120,7 +121,7 @@ const I18N = (() => {
     '给验收用，不是游戏的一部分 · 小圆点是推荐的版本': 'For review, not part of the game · the dot marks the recommended version', '恢复推荐': 'Reset to recommended', '推荐': 'Recommended',
     // ---- the versions page (Variants: the rows' names and their versions, as each module registers them)
     '镜头': 'Camera', '人物与动作': 'Skier & motion', '人物动作（11 月 16 日评审）': 'Skier motion (16 Nov review)', '画面': 'Picture', '雪': 'Snow', '场景与天气': 'Scene & weather', '手感': 'Feel', '新加的': 'New',
-    '滑具': 'Equipment', '双板': 'Skis', '单板': 'Snowboard', '光圈挑战': 'Ring challenge', '光圈难度': 'Ring difficulty',
+    '滑具': 'Equipment', 'GEAR · 滑具': 'GEAR', '双板': 'Skis', '单板': 'Snowboard',
     '追身镜头': 'Chase camera', '林间镜头': 'Camera in trees', '穿林': 'Through the trees', '树林闪烁': 'Woods flicker', '分段机位': 'Camera per run', '雪板尖机位': 'Ski-tips camera', '俯冲手位': 'Hands in a tuck', '四角模糊': 'Corner blur',
     '雪面颤动': 'Snow chatter', '风压抖动': 'Wind buffet', '人物模型': 'Skier model', '衣服': 'Clothing', '持杖': 'Pole carry', '人物动作': 'Skier motion', '动作·时序': 'Motion · timing', '板刃时序': 'Edge timing', '动作·雪杖': 'Motion · poles', '动作·头和上身': 'Motion · head and trunk', '动作·起跳和落地': 'Motion · take-off and landing', '电脑上的蓄力圈': 'Jump charge ring (keyboard)', '不显示': 'Hidden', '显示': 'Shown',
     '逆光光斑': 'Lens ghosts', '高光': 'Highlights', '夜间雪雾': 'Spray at night', '夜空颜色': 'Night sky colour', '小云': 'Small clouds',
@@ -139,23 +140,9 @@ const I18N = (() => {
     '滑行手感': 'Ski feel',
     '换刃咬雪': 'Edge bite', '随雪况': 'By the snow', '两倍延迟': 'Twice the delay',
   };
-  const KEY = 'coldsmoke.lang';
-  const L = { EN, lang: 'zh', subs: [] };
-  const norm = v => v === 'zh' || v === 'en' ? v : null;
-  function browser() {
-    try { const ls = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || '']; return /^zh\b/i.test(String(ls[0] || '')) ? 'zh' : 'en'; } catch (e) { return 'zh'; }
-  }
-  { let q = null, s = null;
-    try { q = norm(new URLSearchParams(location.search).get('lang')); } catch (e) { }
-    try { s = norm(localStorage.getItem(KEY)); } catch (e) { }
-    // (the owner, 2026-11-22 22:15 UTC: "我本地试玩永远默认中文！": a test copy (a local file, or a page that says so: COLD_SMOKE.lang, as the
-    // 一起滑 test link does) starts in Chinese whatever the browser's language; the site itself still follows the browser)
-    let t = null; try { t = norm(self.COLD_SMOKE && self.COLD_SMOKE.lang) || (location.protocol === 'file:' ? 'zh' : null); } catch (e) { }
-    L.lang = q || s || t || browser(); }
-  L.en = () => L.lang === 'en';
-  // a string as shown: the English for it in English, itself otherwise (and itself when there is no English for it yet)
-  L.t = s => { if (L.lang !== 'en' || s == null) return s; const k = String(s), e = EN[k]; if (e != null) return e; const tk = k.trim(); return EN[tk] != null ? k.replace(tk, EN[tk]) : k; };
-  // the page's own fixed words: every text node and label under root is noted once with its Chinese, then shown in the language of the moment
+  const L = { EN, lang: 'en', subs: [] };
+  L.en = () => true;
+  L.t = s => { if (s == null) return s; const k = String(s), e = EN[k]; if (e != null) return e; const tk = k.trim(); return EN[tk] != null ? k.replace(tk, EN[tk]) : k; };
   let fixed = null;
   L.capture = function (root) {
     fixed = [];
@@ -165,21 +152,14 @@ const I18N = (() => {
     L.apply();
   };
   L.apply = function () {
-    const r = document.documentElement; r.lang = L.lang === 'en' ? 'en' : 'zh-CN';
-    const app = document.getElementById('app'); if (app) app.classList.toggle('en', L.lang === 'en');
+    document.documentElement.lang = 'en';
+    const app = document.getElementById('app'); if (app) app.classList.add('en');
     for (const f of fixed || []) { if (f.n) f.n.nodeValue = L.t(f.zh); else f.e.setAttribute(f.a, L.t(f.zh)); }
     for (const e of live) if (e.isConnected || e.parentNode) e.textContent = L.t(e.dataset.zh);
   };
-  // (用户 2026-11-19 00:52 UTC: 为什么中文模式出现了 challenge？) words put on the page after capture() (the 挑战 buttons, the replay's) are
-  // marked here with their Chinese, so a later language change (the menu, or the 小红书 container's saved pick) relabels them too
   const live = [];
   L.live = function (e, zh) { e.dataset.zh = zh; e.textContent = L.t(zh); if (!live.includes(e)) live.push(e); return e; };
-  // the player's own pick (kept for next time); whoever shows words is told
-  L.set = function (lang) {
-    lang = norm(lang); if (!lang || lang === L.lang) return; L.lang = lang;
-    try { localStorage.setItem(KEY, lang); } catch (e) { }
-    L.apply(); for (const f of L.subs) try { f(lang); } catch (e) { console.warn(e); }
-  };
+  L.set = function () {};
   L.on = f => L.subs.push(f);
   return L;
 })();

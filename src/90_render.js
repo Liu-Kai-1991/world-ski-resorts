@@ -51,7 +51,8 @@ const Render = (() => {
   R.computeGlobals = function (time, dt, state) {
     /*native{*/G[GOFF.eyeCenter] = G[GOFF.eyeCenter + 1] = 0;
     /*}native*/const c = R.cam, o = R.origin, aspect = R.W / R.H; R.time = time; R.dt = dt;
-    const proj = m4.perspective(c.fovY, aspect, c.near, c.far), view = viewMatrix(c, o), vp = m4.mul(proj, view);
+    const z3d = typeof ResortProps !== 'undefined' && ResortProps.zoomOut;
+    const proj = m4.perspective(c.fovY, aspect, z3d ? 4.0 : c.near, z3d ? 35000 : c.far), view = viewMatrix(c, o), vp = m4.mul(proj, view);
     R.vp = vp; R.view = view; R.proj = proj;
     // previous frame's view-projection expressed in this frame's render space (origin shifts cancel out)
     let pvp = prevVP || vp;
@@ -63,9 +64,9 @@ const Render = (() => {
     Sky.update(); const sun = Sky.sunDir();
     Post.exposure = Sky.exposure * R.exposureBias; Post.flare = Sky.isMoon ? 0.55 : 1; Post.burst = Sky.isMoon ? 0.0 : 1; Post.ghosts = Sky.isMoon ? 0.25 : 1;
     G.set([...sun, Sky.milk], GOFF.sunDir); G.set([...Sky.sunCol, 260], GOFF.sunCol); G.set([...Sky.ambSky, Post.exposure], GOFF.ambSky); G.set([...Sky.ambGnd, state.drift != null ? state.drift : 1], GOFF.ambGnd);
-    // haze: thin up here, pooling toward the cloud sea far below the camera
-    const fogD = (state.fogDensity != null ? state.fogDensity : 0.00016) * (typeof Course !== 'undefined' && Course.alpine ? 0.22 : 1);
-    G.set([fogD, 1 / 900, e[1] - 700, 9000], GOFF.fogA);
+    // haze: thin up here, pooling toward the cloud sea far below the camera (ultra-clear aerial visibility in 3D overview)
+    const fogD = z3d ? 0.000014 : (state.fogDensity != null ? state.fogDensity : 0.00016) * (typeof Course !== 'undefined' && Course.alpine ? 0.22 : 1);
+    G.set([fogD, z3d ? 1 / 4000 : 1 / 900, e[1] - (z3d ? 3500 : 700), z3d ? 32000 : 9000], GOFF.fogA);
     G.set([R.W, R.H, 1 / R.W, 1 / R.H], GOFF.res);
     G.set([((o[0] % 1024) + 1024) % 1024, ((o[1] % 1024) + 1024) % 1024, ((o[2] % 1024) + 1024) % 1024, R.frame], GOFF.origin);
     G.set([state.speed || 0, state.lean || 0, dt, R.shadowRange], GOFF.misc);
@@ -83,7 +84,7 @@ const Render = (() => {
       const still = typeof Variants !== 'undefined' && Variants.val.tgrain === 'b' ? 1 : 0;      // (w: the trees' grain held still, 14_trees.js 'tgrain')
       if (lp && ld && lk > 0.001) { G.set([lp[0] - o[0], lp[1] - o[1], lp[2] - o[2], lk], GOFF.lamp); G.set([ld[0], ld[1], ld[2], still], GOFF.lampDir); } else { G.set([0, 0, 0, 0], GOFF.lamp); G.set([0, -1, 0, still], GOFF.lampDir); } }
     const cwd = R.cloudWind; G.set([(time * cwd[0]) % 1024, (time * cwd[1]) % 1024, R.cloudShade, R.cloudCover], GOFF.cloudP);
-    if (typeof Weather !== 'undefined') Weather.globals(G);            // heavy snow: the sun under cloud, the overcast's flat light, the eye opening for it, a flash
+    if (typeof Weather !== 'undefined' && !z3d) Weather.globals(G);            // heavy snow: skipped in 3D overview so mountain stays crystal clear
     // shadow frustum: orthographic box along the sun, centred ahead of the camera, snapped to texels
     const fh = v3.norm([c.fwd[0], 0, c.fwd[2]]), ctr = v3.add(e, v3.mul(fh, R.shadowRange * 0.62));
     const lz = sun, lx = v3.norm(v3.cross([0, 1, 0], lz)), ly = v3.cross(lz, lx), rng = R.shadowRange, tex = 2 * rng / R.shadowRes;

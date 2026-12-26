@@ -6,7 +6,7 @@
 // written from them.) alb: the colour of the stuff itself, linear RGB; sheen: fuzz that lights up at grazing angles; cloth: 1 = woven (the light wraps
 // round it softly and the weave shows); specS, specP: strength and tightness of the sun's highlight; gloss: how much of the sky it mirrors
 const SKIER_LOOK = {
-  jacket:     { alb: [0.95, 0.255, 0.026], sheen: 0.5, cloth: 1, specS: 0.05, specP: 28, gloss: 0 },      // orange shell
+  jacket:     { alb: [0.72, 0.065, 0.055], sheen: 0.5, cloth: 1, specS: 0.05, specP: 28, gloss: 0 },      // PSIA team crimson red shell
   sleeveFore: { alb: [0.018, 0.030, 0.055] },       // navy forearms: from 3.5-6.5 cm below the elbow down to the cuff (otherwise as the jacket)
   sleeveBand: { alb: [0.86, 0.87, 0.85] },          // pale band round the upper sleeve: 15 cm below the shoulder joint, about 2.5 cm wide
   glove:      { alb: [0.018, 0.018, 0.020], sheen: 0.2, cloth: 0, specS: 0.08, specP: 30, gloss: 0 },     // black gauntlet glove (the new glove's leather: fingers and palm)
@@ -23,10 +23,10 @@ const SKIER_LOOK = {
 };
 
 const Skier = (() => {
-  const K = { ready: false, NB: 28, LOOK: SKIER_LOOK };
+  const K = { ready: false, NB: 30, LOOK: SKIER_LOOK };
   // (18..27 are helpers: half-way frames at knee, elbow, hip and shoulder so a deep bend folds like a limb and not like a pinched hose; the neck; and the
   // tail of the jacket, which rides up round the seat when the trunk folds forward)
-  const B = { pelvis: 0, spine: 1, chest: 2, head: 3, uarmL: 4, farmL: 5, handL: 6, uarmR: 7, farmR: 8, handR: 9, thighL: 10, shinL: 11, footL: 12, thighR: 13, shinR: 14, footR: 15, poleL: 16, poleR: 17, kneeL: 18, kneeR: 19, elbowL: 20, elbowR: 21, seatL: 22, seatR: 23, shL: 24, shR: 25, neck: 26, tail: 27 };
+  const B = { pelvis: 0, spine: 1, chest: 2, head: 3, uarmL: 4, farmL: 5, handL: 6, uarmR: 7, farmR: 8, handR: 9, thighL: 10, shinL: 11, footL: 12, thighR: 13, shinR: 14, footR: 15, poleL: 16, poleR: 17, kneeL: 18, kneeR: 19, elbowL: 20, elbowR: 21, seatL: 22, seatR: 23, shL: 24, shR: 25, neck: 26, tail: 27, skiL: 28, skiR: 29 };
   // a 1.76 m adult in ski boots on bindings (ankle joint 16 cm above the snow); grip = the middle of the fist, where the pole is held
   const LEN = { thigh: 0.43, shin: 0.43, uarm: 0.30, farm: 0.26, grip: 0.075, hipW: 0.09, hipD: 0.05, shW: 0.185, shD: 0.05, ankle: 0.16, spine: 0.25, chest: 0.25, neck: 0.085, head: 0.065, pole: 1.14, basket: 1.05 };
   // (身体比例 b, owner 2026-11-23 playing the board "腿有点长" and "肩膀…不够放松": the hips stood at 54% of the height, real adults 50-53%, the
@@ -592,6 +592,31 @@ const Skier = (() => {
     const axR = limb(B.uarmR, J.shR, J.elbowR, J.gripR, [1, 0, 0]); F[B.handR] = frameXY(J.wristR, v3.sub(J.gripR, J.elbowR), v3.cross(v3.sub(J.gripR, J.elbowR), hR.d));
     limb(B.thighL, hipL, J.kneeL, J.ankleL, [-1, 0, 0]); limb(B.thighR, hipR, J.kneeR, J.ankleR, [-1, 0, 0]);
     F[B.footL] = m4.fromBasis(fbl.X, fbl.Y, fbl.Z, J.footL); F[B.footR] = m4.fromBasis(fbr.X, fbr.Y, fbr.Z, J.footR);
+    // Dedicated ski bones: normally locked to boots; during bootpack/walk mode (pose.carry 0..1), skis unclip and hoist onto the right shoulder!
+    {
+      const cr = clamp(p.carry || 0, 0, 1);
+      if (cr <= 0.001) {
+        F[B.skiL] = F[B.footL]; F[B.skiR] = F[B.footR];
+      } else {
+        const k = cr * cr * (3 - 2 * cr);
+        const sh = J.shR, cX = t2.X, cY = t2.Y, cZ = t2.Z;
+        const cp = Math.cos(0.32), sp = Math.sin(0.32);
+        const sZ = v3.norm(v3.add(v3.mul(cZ, cp), v3.mul(cY, -sp)));
+        const sY = v3.norm(v3.add(v3.mul(cY, cp), v3.mul(cZ, sp)));
+        const sX = v3.norm(v3.cross(sY, sZ));
+        const blendF = (ft, fb, sideOff) => {
+          const dstP = v3.add(sh, v3.add(v3.mul(cX, 0.06 + sideOff), v3.add(v3.mul(cY, 0.08), v3.mul(cZ, -0.02))));
+          const liftArc = Math.sin(PI * k) * 0.22;
+          const pos = [lerp(ft[0], dstP[0], k) + liftArc, lerp(ft[1], dstP[1], k) + liftArc * 0.4, lerp(ft[2], dstP[2], k)];
+          const bx = v3.norm([lerp(fb.X[0], sX[0], k), lerp(fb.X[1], sX[1], k), lerp(fb.X[2], sX[2], k)]);
+          const by = v3.norm([lerp(fb.Y[0], sY[0], k), lerp(fb.Y[1], sY[1], k), lerp(fb.Y[2], sY[2], k)]);
+          const bz = v3.norm(v3.cross(bx, by));
+          return m4.fromBasis(v3.norm(v3.cross(by, bz)), by, bz, pos);
+        };
+        F[B.skiL] = blendF(J.footL, fbl, -0.028);
+        F[B.skiR] = blendF(J.footR, fbr, 0.028);
+      }
+    }
     // (the pole's frame is also the fist's: y up the grip, x out of the back of the hand, z back toward the wrist, the same axes as the first-person
     // glove's hand space (07d_fpv.js), so the glove closed round the grip (Variants 'hand' b) rides on it and opens toward the forearm whichever way
     // the pole swings. The pole itself is round: turning its frame about the shaft changes nothing on it)
@@ -636,6 +661,8 @@ const Skier = (() => {
     const M = new Array(K.NB), F = s.F, bj = bind.J, j = s.J;
     for (let i = 0; i < 18; i++) M[i] = m4.mul(F[i], invBind[i]);
     M[B.neck] = m4.mul(F[B.neck], invBind[B.neck]);
+    M[B.skiL] = m4.mul(F[B.skiL] || F[B.footL], invBind[B.skiL] || invBind[B.footL]);
+    M[B.skiR] = m4.mul(F[B.skiR] || F[B.footR], invBind[B.skiR] || invBind[B.footR]);
     half(M, B.kneeL, B.thighL, B.shinL, bj.kneeL, j.kneeL); half(M, B.kneeR, B.thighR, B.shinR, bj.kneeR, j.kneeR);
     half(M, B.elbowL, B.uarmL, B.farmL, bj.elbowL, j.elbowL); half(M, B.elbowR, B.uarmR, B.farmR, bj.elbowR, j.elbowR);
     half(M, B.seatL, B.pelvis, B.thighL, bj.hipL, j.hipL); half(M, B.seatR, B.pelvis, B.thighR, bj.hipR, j.hipR);
@@ -735,12 +762,8 @@ const Skier = (() => {
       a = smin(a, nb ? cap(x, y, z, colB, 0.088, 0.080) : cap(x, y, z, col, 0.076, 0.070), nb ? 0.045 : 0.03);   // collar (new body: a high collar up under the helmet, so the head is not a ball on a stick)
       return nb ? smin(a, E(cx, cy, cz, 0, 0.190, 0.078, 0.100, 0.045, 0.040), 0.05) : smin(a, E(cx, cy, cz, 0, 0.20, 0.095, 0.115, 0.07, 0.055), 0.03);    // folded hood (new body: flat, rolled into the collar, not a ball on the nape)
     }
-    // the pack lies on the back from the shoulder blades to the small of the back
-    const pA = PACK.box, pB = PACK.lid, pC = PACK.pocket;
-    function rPack(x, y, z) {
-      loc(Fc, x, y, z); const pk = smin(rbx(q[0], q[1], q[2], pA[0], pA[1], pA[2], pA[3], pA[4], pA[5], pA[6]), E(q[0], q[1], q[2], pB[0], pB[1], pB[2], pB[3], pB[4], pB[5]), PACK.k[0]);
-      return smin(pk, rbx(q[0], q[1], q[2], pC[0], pC[1], pC[2], pC[3], pC[4], pC[5], pC[6]), PACK.k[1]);    // front pocket
-    }
+    // PSIA instructor style: NO backpack
+    function rPack(x, y, z) { return 99; }
     function rArm(k, x, y, z) {
       const A = arm[k];
       if (nb) {      // (new body: the sleeve tapers from the armpit to the elbow and on to a looser cuff; the glove is a squarish fist with a thumb over the grip)
@@ -1060,7 +1083,7 @@ const Skier = (() => {
       const sp = splitMaterials(m, bw0); bw = sp.bw; m.verts = sp.verts; m.nv = sp.nv;
     }
     // skis, poles, and bindings (for Tripo skin, add sculpted bindings on footL/footR!), rigid on their bones
-    const parts = rd ? [[K.boardPart(), B.footL]] : [[skiMesh(0), B.footL], [skiMesh(0), B.footR], [poleMesh(), B.poleL], [poleMesh(), B.poleR]];
+    const parts = rd ? [[K.boardPart(), B.footL]] : [[skiMesh(0), B.skiL], [skiMesh(0), B.skiR], [poleMesh(), B.poleL], [poleMesh(), B.poleR]];
     if (v === 'c') { const bm = bindingMesh(!!rd); parts.push([bm, B.footL], [bm, B.footR]); }
     const gm = hb ? (rd && K.openGlove ? K.openGlove(bind) : gloveMesh(bind)) : null;
     let nv = m.nv + (gm ? gm.nv : 0), ni = m.ni + (gm ? gm.ni : 0); for (const [pm] of parts) { nv += pm.nv; ni += pm.ni; }
@@ -1127,7 +1150,7 @@ const Skier = (() => {
   let hemV: f32 = pl.y + 0.082 + 0.026 * saturate((pl.z + 0.02) / 0.14);
   let foreD: vec3f = ${dir(bj.elbowR, bj.gripR)}; let gEdge: f32 = ${f1(LEN.farm - GAUNT.len)};
   let thU: f32 = dot(bm - ${f3(bj.hipR)}, ${dir(bj.hipR, bj.kneeR)}); let legS: f32 = dot(bm - ${f3(bj.kneeR)}, ${dir(bj.kneeR, bj.ankleR)});
-  let pkD: f32 = skMin(skMin(skBox(tl, ${pk(PACK.box, 0, 3)}, ${pk(PACK.box, 3, 3)}, ${f1(PACK.box[6])}), skEll(tl, ${pk(PACK.lid, 0, 3)}, ${pk(PACK.lid, 3, 3)}), ${f1(PACK.k[0])}), skBox(tl, ${pk(PACK.pocket, 0, 3)}, ${pk(PACK.pocket, 3, 3)}, ${f1(PACK.pocket[6])}), ${f1(PACK.k[1])});
+  let pkD: f32 = 99.0; // PSIA instructor: no backpack
   let eq: vec3f = bm - ${f3(bj.elbowR)}; let kq: vec3f = bm - ${f3(bj.kneeR)}; let hq: vec3f = bm - ${f3(bj.hipR)};
   let armAx: vec3f = ${f3(v3.norm(v3.add(v3.norm(v3.sub(bj.elbowR, bj.shR)), v3.norm(v3.sub(bj.gripR, bj.elbowR)))))}; let thD: vec3f = ${dir(bj.hipR, bj.kneeR)}; let shD: vec3f = ${dir(bj.kneeR, bj.ankleR)};
   let legAx: vec3f = normalize(thD + shD); let legB: vec3f = normalize(cross(legAx, vec3f(1.0, 0.0, 0.0)));
@@ -1298,7 +1321,7 @@ fn hdBuff(p: vec3f) -> f32 { return skMin(skMin(skEll(p, ${E3(H.face, 0)}, ${E3(
   // of the clock on the wall, not the game's (the choice is made in a panel, also with the game stopped); after a pause in the drawing it is simply there.
   // (the third number: how freely the hem moves: the heavy cloth of c moves less)
   const CLOTH = { a: [0, 0, 0], b: [1, 1, 1], c: [1.7, 1, 0.7] }, clo = { p: [0, 0, 0, 0], q: [0, 0, 1, 1], h: 1, t: -1 }, HEMP = [0, 0.08, 0.05];
-  Variants.def('body', '人物模型', [['a', '原来'], ['b', '新的'], ['c', 'Tripo 精模']], 'c');
+  Variants.def('body', '人物模型', [['a', '原来'], ['b', '新的'], ['c', 'Tripo 精模']], 'b');
   Variants.def('cloth', '衣服', [['a', '平整'], ['b', '自然'], ['c', '厚实']], 'b');
   // (the glove: a = the squarish fist of the body's own mesh; b = a glove with fingers closed round the grip, see gloveMesh)
   Variants.def('hand', '手套', [['a', '原来'], ['b', '手指握杖']], 'b');
@@ -1610,27 +1633,16 @@ fn frag(v: VOut) -> FOut {
     sheen = ${F(L.jacket.sheen)}; cloth = ${F(L.jacket.cloth)}; specS = ${F(L.jacket.specS)}; specP = ${F(L.jacket.specP)};
     let sx: f32 = abs(abs(tl.x) - 0.096);
     var bkK: f32 = 0.0;
-    var strap: f32 = max(smoothstep(0.021, 0.017, sx) * smoothstep(-0.17, -0.15, tl.y), smoothstep(0.022, 0.018, abs(tl.y + 0.19))) * onTorso;
-    var strapEdge: f32 = max(smoothstep(0.030, 0.021, sx) * smoothstep(-0.18, -0.15, tl.y), smoothstep(0.031, 0.022, abs(tl.y + 0.19))) * onTorso;
+    var strap: f32 = 0.0;
+    var strapEdge: f32 = 0.0;
     if (nb > 0.5) {
-      // (new body: a pack harness, not a safety vest: on the front the shoulder straps are narrow and curve out over the chest to pass under the arms,
-      // joined by a small sternum strap; at the waist a slim hip belt with a buckle; behind, they run straight down into the pack as before)
+      // PSIA instructor shell: clean crimson jacket, no pack harness or straps
       let frK: f32 = smoothstep(0.03, -0.05, tl.z);
-      let xc: f32 = mix(0.096, 0.080 + 0.090 * smoothstep(0.20, -0.14, tl.y), frK);
-      let sxN: f32 = abs(abs(tl.x) - xc); let hw: f32 = mix(0.016, 0.0105, frK);
-      let topK: f32 = smoothstep(-0.17, -0.15, tl.y) * mix(1.0, smoothstep(-0.13, -0.09, tl.y), frK);
-      let stern: f32 = smoothstep(0.0065, 0.0045, abs(tl.y - 0.085)) * step(abs(tl.x), xc) * frK;
-      let belt: f32 = smoothstep(0.0115, 0.0085, abs(tl.y + 0.19));
-      strap = max(max(smoothstep(hw + 0.0015, hw - 0.0015, sxN) * topK, stern), belt) * onTorso;
-      strapEdge = max(max(smoothstep(hw + 0.008, hw + 0.002, sxN) * topK, smoothstep(0.012, 0.007, abs(tl.y - 0.085)) * step(abs(tl.x), xc) * frK), smoothstep(0.018, 0.012, abs(tl.y + 0.19))) * onTorso;
-      // buckles: the sternum strap's and the hip belt's, in the middle
-      bkK = (smoothstep(0.012, 0.009, abs(tl.x)) * stern + smoothstep(0.020, 0.016, abs(tl.x)) * belt * frK) * onTorso;
-      // the front: a storm flap over the zip, a chest pocket zip on the left, a small pale patch on the right
       let zipC: f32 = smoothstep(0.0028, 0.0012, abs(tl.x - 0.016)) * frK * step(-0.17, tl.y) * onTorso;
       let pkZ: f32 = smoothstep(0.0024, 0.0010, abs(tl.x + 0.052 + 0.25 * (tl.y - 0.13))) * smoothstep(0.004, 0.0, abs(tl.y - 0.115) - 0.040) * frK * onTorso;
-      let pch: f32 = smoothstep(0.002, 0.0, max(abs(tl.x - 0.050) - 0.016, abs(tl.y - 0.140) - 0.007)) * frK * onTorso * (1.0 - strap);
+      let pch: f32 = smoothstep(0.002, 0.0, max(abs(tl.x - 0.050) - 0.016, abs(tl.y - 0.140) - 0.007)) * frK * onTorso;
       alb = mix(alb, vec3f(0.035, 0.040, 0.050), max(zipC, pkZ) * 0.85);
-      alb = mix(alb, vec3f(0.75, 0.76, 0.74), pch);
+      alb = mix(alb, vec3f(0.92, 0.94, 0.96), pch);
     }
     alb *= 1.0 - 0.45 * (strapEdge - strap);
     alb = mix(alb, vec3f(0.040, 0.048, 0.062), strap); sheen = mix(sheen, 0.2, strap); cloth = mix(cloth, 0.5, strap);
@@ -1946,7 +1958,7 @@ fn frag(v: VOut) -> FOut {
       cloth = mix(cloth, 0.0, isGogLens);
     }
     // Detect the flat brown Tripo backpack shell on the back (tl.z > 0.095) and upgrade to matte dark ballistic technical freeride pack
-    let isBrownPack: f32 = step(0.095, tl.z) * smoothstep(0.38, 0.48, ts.r) * smoothstep(0.82, 0.72, ts.r) * smoothstep(0.14, 0.22, ts.b) * smoothstep(0.50, 0.40, ts.r - ts.b);
+    let isBrownPack: f32 = 0.0; // PSIA instructor: no backpack
     // Crisp Gore-Tex fabric micro-folds & woven texture
     let fGrid: f32 = sin(bp.x * 260.0) * sin(bp.y * 260.0) * saturate(1.4 - px * 180.0);
     fold = 0.0024 * skN(bp.xy * 16.0 + bp.zz * vec2f(12.0, 10.0)) * saturate(1.6 - px * 50.0) + 0.00045 * fGrid;

@@ -78,7 +78,7 @@ const HREF_SLOPE = 0.36;        // reference plane removed from heights before t
 const TREE_CELL = 4.5;
 
 const Course = ((vn1, vn2, h2U) => {
-  const C = { seed: 261111, style: 'hanyan', alpine: false, segs: [], feats: new Map(), mogK: 1, rockCap: 0, rich: false, lv: 'b', isl: 1 };
+  const C = { seed: 261130, style: 'revelstoke', alpine: false, resort: true, startId: 'stoke_top', segs: [], feats: new Map(), mogK: 1, rockCap: 0, rich: false, lv: 'b', isl: 1, endSegs: 12, finishS: 0, summitY: 0, baseY: 0, totalDrop: 0 };
   // the shape of a mogul field (owner, 2026-11-14: are the bumps too tall and too close together? What do real ones look like?).
   // L: metres from one row of bumps to the next down the fall line; W: across; H: crest over trough of an average bump (big scales it
   // B0..B0+B1); Q: where in a row the crest stands (the rest is the short steep face below); R: how round the crown is; J: how far rows wander.
@@ -120,6 +120,7 @@ const Course = ((vn1, vn2, h2U) => {
     const mt = C.mountainBySeed ? C.mountainBySeed(C.seed) : null;
     C.style = (mt && mt.style) || 'hanyan';
     C.alpine = !!(mt && mt.alpine);
+    C.resort = !!(mt && mt.resort && typeof REVELSTOKE !== 'undefined');
     KEY = hashU(C.seed) ^ hashU(HOME); KZ = Math.imul(KEY, 0x9e3779b1);
     C.segs = []; FEATS.clear(); chunks.clear(); integ.clear(); rng = RNG(FIRST ^ KEY); planned = 0; lastTypes = []; deck = []; pairs = [];
     nearbyCells.fill(undefined);
@@ -129,13 +130,30 @@ const Course = ((vn1, vn2, h2U) => {
     trng = RNG((KEY ^ 0x7e4a11) + 131 * C.lv.charCodeAt(0));
     C.route = tv.route === 'b'; C.rclear = tv.rclear === 'b';
     C.jb = tv.jumps === 'b'; jrng = RNG((KEY ^ 0x51a7e3) + 977);
+    C.finishS = 0; C.endSegs = C.forceType ? 12 : 12;
     planTo(4000);
+    while (C.segs.length < C.endSegs) planTo(planned + 1200);
+    C.finishS = C.segs[C.endSegs - 1].s0 + C.segs[C.endSegs - 1].len;
+    chunks.clear(); integ.clear();
+    C.summitY = at(14, {}).baseY; C.baseY = at(C.finishS, {}).baseY; C.totalDrop = Math.max(1, C.summitY - C.baseY);
+    if (C.resort && typeof REVELSTOKE !== 'undefined') {
+      const lmTop = REVELSTOKE.landmarks.find(l => l.id === (C.startId || 'stoke_top')) || REVELSTOKE.landmarks[2];
+      const lmBot = REVELSTOKE.landmarks.find(l => l.id === 'village') || REVELSTOKE.landmarks[REVELSTOKE.landmarks.length - 1];
+      const [sx, sz] = REVELSTOKE.llToXZ(lmTop.lat, lmTop.lon);
+      const [bx, bz] = REVELSTOKE.llToXZ(lmBot.lat, lmBot.lon);
+      C.startXZ = [sx, sz]; C.finishXZ = [bx, bz];
+      C.summitY = REVELSTOKE.elevAtXZ(sx, sz) - REVELSTOKE.baseElev;
+      C.baseY = REVELSTOKE.elevAtXZ(bx, bz) - REVELSTOKE.baseElev;
+      C.totalDrop = Math.max(1, C.summitY - C.baseY);
+      C.finishS = Math.round(Math.hypot(sx - bx, sz - bz));
+    }
     return C.seed;
   };
   C.reset = C.setSeed;
   // Official mountains (id, seed, Chinese name, English name). Play opens on the first, 寒烟山. `released` ones are offered in 滑过的山;
   // a mountain the player has skied stays on their list too. A later mountain is another entry here.
   C.mountains = [
+    { id: 'revelstoke', seed: 261130, zh: '雷夫尔斯托克', en: 'Revelstoke Resort', style: 'revelstoke', alpine: false, resort: true, released: true },
     { id: 'hanyan', seed: HOME, zh: '寒烟山', en: 'Mount Cold Smoke', style: 'hanyan', alpine: false, released: true },
     { id: 'tianji', seed: 261126, zh: '天脊峰', en: 'Grand Crest', style: 'alpine', alpine: true, released: true },
     { id: 'danya', seed: 261127, zh: '丹崖谷', en: 'Red Rock Crest', style: 'redrock', alpine: true, released: true },
@@ -251,19 +269,20 @@ const Course = ((vn1, vn2, h2U) => {
       if (C.jb && p.kick > 0) p.hw = Math.max(p.hw, 31);      // (three lanes side by side need the room)
       const seg = { type, s0: planned, len, p, idx: C.segs.length, seed: (rng() * 1e9) | 0 };
       if (st) { seg.st = st; seg.ph = rng() < 0.5 ? 0 : PI; }
+      const pastEnd = C.endSegs > 0 && C.segs.length >= C.endSegs;
       C.segs.push(seg);
-      if (p.kick > 0) {   // a line of jumps down the middle, alternating sides slightly; a pair of young spruce marks each lip (mark)
+      if (!pastEnd && p.kick > 0) {   // a line of jumps down the middle, alternating sides slightly; a pair of young spruce marks each lip (mark)
         const n = Math.floor((len - 160) / 105), old = [];
         for (let i = 0; i < n; i++) old.push({ s: seg.s0 + 90 + i * 105 + rng() * 20, u: (rng() - 0.5) * 14, len: 17 + rng() * 4, wid: 11.5 + rng() * 3, h: 2.0 + rng() * 0.7, kind: 'kicker', mark: true });
         // (drawn either way, so what rng draws after them is the same; with 'jumps' b the three lanes stand there instead)
         if (C.jb) jumpZones(seg, len); else for (const f of old) addFeat(f);
       }
-      if (type === 'rollers' || type === 'powder' || type === 'bowl' && C.segs.length > 1) {
+      if (!pastEnd && (type === 'rollers' || type === 'powder' || type === 'bowl' && C.segs.length > 1)) {
         const n = 1 + Math.floor(rng() * 2);
         for (let i = 0; i < n; i++) addFeat({ s: seg.s0 + 120 + rng() * (len - 240), u: (rng() - 0.5) * 30, len: 12, wid: 10, h: 1.1 + rng() * 0.6, kind: 'kicker' });
       }
-      if (C.jb && !p.kick && C.segs.length > 1) roadside(seg, type, len);
-      if (LV) enrich(seg, type);
+      if (!pastEnd && C.jb && !p.kick && C.segs.length > 1) roadside(seg, type, len);
+      if (!pastEnd && LV) enrich(seg, type);
       planned += len;
     }
   }
@@ -530,6 +549,7 @@ const Course = ((vn1, vn2, h2U) => {
     return f.q0;
   }
   C.rockHit = function (x, z, o) {
+    if (C.resort) return null;
     if (!LV) return null;
     const s = -z, fb = FEATS.get(Math.floor(s / 32)); if (!fb) return null;
     const c = at(s, _py), u = x - c.cx;
@@ -564,6 +584,15 @@ const Course = ((vn1, vn2, h2U) => {
     if (d0 < TR / 2 && sg.idx > 0) { b = C.segs[sg.idx - 1].p; t = 0.5 - 0.5 * smoother(0, TR / 2, d0); }
     else if (d1 < TR / 2) { if (sg.idx + 1 >= C.segs.length) planTo(s + 3000); b = C.segs[sg.idx + 1].p; t = 0.5 - 0.5 * smoother(0, TR / 2, d1); }
     if (b) for (const k of SEG_KEYS) out[k] = a[k] + (b[k] - a[k]) * t; else for (const k of SEG_KEYS) out[k] = a[k];
+    if (C.finishS > 0 && s > C.finishS - 60) {
+      const ft = smooth(C.finishS - 60, C.finishS + 140, s);
+      out.slope = lerp(out.slope, 0.02, ft);
+      out.hw = lerp(out.hw, Math.max(out.hw, 52), ft);
+      out.dish *= 1 - ft; out.gul *= 1 - ft; out.mog *= 1 - ft;
+      out.rollA *= 1 - ft; out.ridge *= 1 - ft; out.enc *= 1 - ft; out.gU *= 1 - ft;
+      out.forest = lerp(out.forest, 0.35, ft);
+      out.powder = lerp(out.powder, 0.2, ft);
+    }
     return out;
   }
   C.paramsAt = paramsAt;
@@ -687,6 +716,13 @@ const Course = ((vn1, vn2, h2U) => {
 
   // ---- the height field.  cell = sampling spacing of the caller (m); wavelengths the caller cannot resolve are skipped.
   C.height = function (x, z, cell) {
+    if (C.resort && typeof REVELSTOKE !== 'undefined') {
+      let h = REVELSTOKE.elevAtXZ(x, z) - REVELSTOKE.baseElev;
+      if (cell <= 12) h += 0.35 * vnoise2(x / 34, z / 34, 4);
+      if (cell <= 5) h += 0.16 * vnoise2(x / 14, z / 14, 5);
+      if (cell <= 1.2) h += 0.06 * vnoise2(x / 3.4, z / 5.4, 6);
+      return h;
+    }
     const s = -z, c = at(s), u = x - c.cx, au = Math.abs(u), hw = c.hw;
     let h = c.baseY;
     const e = LV ? edgeE(s, u, au - hw, hw) : au - hw, lg = _lg, lh = _lh;
@@ -829,7 +865,7 @@ const Course = ((vn1, vn2, h2U) => {
     }
     return lift > 0 ? lift : 0;
   };
-  C.bumps = function (x, z) { const c = at(-z, _py); return c.mog > 0.01 ? c.mog * mogField(x - c.cx, -z, c.hw) : 0; };
+  C.bumps = function (x, z) { if (C.resort) return 0; const c = at(-z, _py); return c.mog > 0.01 ? c.mog * mogField(x - c.cx, -z, c.hw) : 0; };
   // the lie of the rock: which bed of the mountain a point belongs to. Beds average 64 m but are not stacked plates: one is three or four
   // times the next, and how thick a bed is changes along the wall (the phase ph slides), so beds swell, pinch and nearly end. The warp
   // stays monotonic (its slope runs 0.39..1.61), so beds never cross. The dip is folded twice as hard as the plain y/64 cake had it.
@@ -842,7 +878,13 @@ const Course = ((vn1, vn2, h2U) => {
     return u + 0.22 * Math.sin(1.9634954 * u + 1.7 + ph) + 0.035 * Math.sin(5.1050881 * u + 0.6 - 0.8 * ph);
   };
   // how far up into the mountain's own country a point lies (0 on the run and its shoulders, 1 high on the walls)
-  C.mountain = function (x, z) { const c = at(-z), u = x - c.cx, e = LV ? edgeE(-z, u, Math.abs(u) - c.hw, c.hw) : Math.abs(u) - c.hw; return smooth(30, 900, e); };
+  C.mountain = function (x, z) {
+    if (C.resort && typeof REVELSTOKE !== 'undefined') {
+      const e = REVELSTOKE.elevAtXZ(x, z);
+      return smooth(1780, 2240, e);
+    }
+    const c = at(-z), u = x - c.cx, e = LV ? edgeE(-z, u, Math.abs(u) - c.hw, c.hw) : Math.abs(u) - c.hw; return smooth(30, 900, e);
+  };
   const _g = [0, 0, 0];
   C.normal = function (x, z, d = 0.3) {
     const hx = C.height(x + d, z, 0.5) - C.height(x - d, z, 0.5), hz = C.height(x, z + d, 0.5) - C.height(x, z - d, 0.5);
@@ -852,6 +894,20 @@ const Course = ((vn1, vn2, h2U) => {
   // ---- trees: one candidate per jittered grid cell, fully deterministic
   const _t = { x: 0, z: 0, h: 0, r: 0, variant: 0, rot: 0, ok: false }; let _ridge = 0, _enc = 0;
   C.treeDensity = function (x, z) {
+    if (C.resort && typeof REVELSTOKE !== 'undefined') {
+      const elev = REVELSTOKE.elevAtXZ(x, z);
+      if (elev < 530 || elev > 2180) return 0;
+      const td = REVELSTOKE.trailDistAtXZ(x, z);
+      // clear groomed runs completely; glades stay sparse and skiable; solid evergreen forest between runs (no giant 68m bald blobs!)
+      if (td <= 3) return 0;
+      const treeline = 1 - smooth(1810, 2020, elev + 65 * vnoise2(x / 180, z / 180, 22));
+      const baseFade = smooth(525, 575, elev);
+      const glade = REVELSTOKE.isGladeAtXZ(x, z);
+      const d = (glade ? 0.38 : 0.96) * treeline * baseFade * smooth(3, glade ? 14 : 16, td);
+      if (C.startXZ && Math.hypot(x - C.startXZ[0], z - C.startXZ[1]) < 34) return 0;
+      if (C.finishXZ && Math.hypot(x - C.finishXZ[0], z - C.finishXZ[1]) < 75) return 0;
+      return d;
+    }
     const s = -z; if (s < -400) return 0; const c = at(s), u = x - c.cx, au = Math.abs(u), e = LV ? edgeE(s, u, au - c.hw, c.hw) : au - c.hw;
     let d = 0;
     if (e > 3) {
@@ -893,6 +949,7 @@ const Course = ((vn1, vn2, h2U) => {
     if (LV && d > 0 && e < 14) d *= clearAt(s, u);
     if (d > 0 && (C.rclear || c.gU > 0.01) && au < c.hw + 6) d *= keepClear(s, u, c);
     if (s < 60) d *= smooth(8, 60, s + au);       // keep the start gate clear
+    if (C.finishS > 0 && s > C.finishS - 36 && s < C.finishS + 260 && au < c.hw + 14) d *= 1 - smooth(C.finishS - 36, C.finishS - 8, s) * (1 - smooth(C.finishS + 160, C.finishS + 260, s));
     return d;
   };
   // (Variants 'rclear' b) the lines the run is built round stay clear of trees: the floor and walls of a gully, the mogul field's smooth channel
@@ -949,6 +1006,7 @@ const Course = ((vn1, vn2, h2U) => {
   // the spruce saplings that mark a jump, the way a line is marked on a mountain: a pair where the run-in begins and a pair beside the lip,
   // just clear of the wedge, so that from above it is a lane to ski into: fn(x, z, height, turn)
   C.markers = function (s0, s1, fn) {
+    if (C.resort) return;
     if (s1 >= planned) planTo(s1 + 3000);
     for (let b = Math.floor(s0 / 32); b <= Math.floor((s1 + 24) / 32); b++) {
       const fb = FEATS.get(b); if (!fb) continue;
@@ -959,6 +1017,12 @@ const Course = ((vn1, vn2, h2U) => {
         fn(f.mx - f.mo, -sl, f.mh, f.s * 1.3, f); fn(f.mx + f.mo, -sl + 0.6, f.mh * 0.9, f.s * 2.9, f);
         fn(f.mx0 - f.mo, -f.s - 1, f.mh * 0.82, f.s * 4.1, f); fn(f.mx0 + f.mo, -f.s - 1.5, f.mh * 0.95, f.s * 5.3, f);
       }
+    }
+    if (C.finishS > 0 && C.finishS >= s0 - 30 && C.finishS <= s1 + 40) {
+      const sl = C.finishS, sIn = sl - 18, cL = at(sl, _py), c0 = at(sIn, _py), mo = Math.min(cL.hw * 0.72, 22), mh = 3.8;
+      const fin = { mark: true, fin: true };
+      fn(cL.cx - mo, -sl, mh, 1.3, fin); fn(cL.cx + mo, -sl + 0.4, mh, 2.9, fin);
+      fn(c0.cx - mo, -sIn, mh * 0.9, 4.1, fin); fn(c0.cx + mo, -sIn - 0.4, mh * 0.9, 5.3, fin);
     }
   };
 
@@ -1032,6 +1096,18 @@ const Course = ((vn1, vn2, h2U) => {
     return C.setLoop(want.A, sg.s0);
   };
   { const set = C.setSeed; C.setSeed = C.reset = function (n) { if (WR) C.setLoop(0, 0); const r = set(n); if (C.wantLoop) C.loopTo(C.wantLoop); return r; }; }
+  C.setStartLandmark = function (id) {
+    if (!C.resort || typeof REVELSTOKE === 'undefined') return null;
+    const lm = REVELSTOKE.landmarks.find(l => l.id === id);
+    if (!lm) return null;
+    C.startId = id;
+    const [sx, sz] = REVELSTOKE.llToXZ(lm.lat, lm.lon);
+    C.startXZ = [sx, sz];
+    C.summitY = REVELSTOKE.elevAtXZ(sx, sz) - REVELSTOKE.baseElev;
+    C.totalDrop = Math.max(1, C.summitY - C.baseY);
+    if (C.finishXZ) C.finishS = Math.round(Math.hypot(sx - C.finishXZ[0], sz - C.finishXZ[1]));
+    return C.startXZ;
+  };
   C.reset(C.seed);
   return C;
 })(vnoise1, vnoise2, hash2U);

@@ -21,7 +21,6 @@ async function boot(stage) {
   const canvas = document.getElementById('view');
   await step(0.03, '醒来');
   BootCache.load((!manual || QS.has('bcache')) && !(DEV && QS.has('nocache')));          // (the second start: 00e_cache.js; read while the graphics wake)
-  if (typeof XHS !== 'undefined') await XHS.restore();               // (inside 小红书: the player's settings from the container's own storage)
   Quality.decide(); App.applyQuality(true);                             // how much this device is asked to draw (00c_quality.js)
   if (DEV) console.log('quality', Quality.tier, Quality.why, Quality.gpu);
   // a browser that can open a headset's immersive mode (Safari on Apple Vision Pro) is drawn with WebGL2 from the start: WebXR hands its
@@ -77,7 +76,7 @@ async function boot(stage) {
   const own = async () => {
     await step(0.36, '立起天空');
     Render.init(gfx, canvas); Sky.init(gfx); Terrain.init(gfx); Post.init(gfx);
-    const skier = () => Skier.init(gfx), trees = () => { const t0 = performance.now(); Trees.init(gfx, hit && hit.trees, !!got); if (got) { got.trees = Trees.meshData; Trees.meshData = null; } Gates.init(gfx); if (typeof Cliffs !== 'undefined') Cliffs.init(gfx); if (DEV) console.log('trees', Math.round(performance.now() - t0) + 'ms', 'build ' + Math.round(TreeModel.buildMs) + 'ms', Math.round(Trees.stats.tris) + ' tris'); };
+    const skier = () => Skier.init(gfx), trees = () => { const t0 = performance.now(); Trees.init(gfx, hit && hit.trees, !!got); if (got) { got.trees = Trees.meshData; Trees.meshData = null; } Gates.init(gfx); if (typeof Cliffs !== 'undefined') Cliffs.init(gfx); if (typeof ResortProps !== 'undefined') ResortProps.init(gfx); if (DEV) console.log('trees', Math.round(performance.now() - t0) + 'ms', 'build ' + Math.round(TreeModel.buildMs) + 'ms', Math.round(Trees.stats.tris) + ' tris'); };
     // (with the threads the skier is being carved in one of them: the trees are planted first, and the body is taken in after)
     if (pre.skier) { await step(0.44, '种树'); trees(); Skier.adopt(await pre.skier); skier(); }
     else { skier(); if (!lazy) { await step(0.40, '林子里有鹿'); makeDeer(gfx); } await step(0.44, '种树'); trees(); }
@@ -101,7 +100,7 @@ async function boot(stage) {
   Render.onOriginShift = d => { Spray.shiftOrigin(d); };
   Render.passes.offscreen.push(R => Spray.offscreen(R));
   Render.passes.offscreen.push(R => Shafts.offscreen(R));
-  Render.passes.fx.push(R => Dust.veil(R));                              // (heavy snow: the veil of the far snowfall, under everything near)
+  Render.passes.fx.push(R => { if (!(typeof ResortProps !== 'undefined' && ResortProps.zoomOut)) Dust.veil(R); });                              // (heavy snow: the veil of the far snowfall, under everything near)
   Render.passes.fx.push(R => Shafts.fx(R));
   Render.passes.fx.push(R => Wind.fx(R));
   Render.passes.fx.push(R => Spray.fx(R));
@@ -111,13 +110,14 @@ async function boot(stage) {
   Render.passes.shadow.push(R => { if (App.skierRoot) Skier.drawShadow(); Deer.drawShadow(); Trees.drawShadow(); if (typeof Cliffs !== 'undefined') Cliffs.drawShadow(R); });
   Render.passes.shadow.push(() => Gates.drawShadow());
   Render.passes.pre.push(R => Spray.pre(R)); Render.passes.pre.push(() => Tracks.pre());
-  Render.passes.opaque.push(R => { if (App.skierRoot) Skier.draw(R.shadowTex, Sky.lut); Deer.draw(R.shadowTex, Sky.lut); Trees.draw(R); if (typeof Cliffs !== 'undefined') Cliffs.draw(R); });
+  Render.passes.opaque.push(R => { if (App.skierRoot) Skier.draw(R.shadowTex, Sky.lut); Deer.draw(R.shadowTex, Sky.lut); Trees.draw(R); if (typeof Cliffs !== 'undefined') Cliffs.draw(R); if (typeof ResortProps !== 'undefined') ResortProps.draw(R); });
   Render.passes.opaque.push(R => Gates.draw(R));
   Render.passes.transparent.push(R => Clouds.draw(R)); Render.passes.transparent.push(R => Trees.drawGhost(R));
   Render.passes.transparent.push(R => Gates.drawOver(R));
   await step(0.70, '调光');
   const pipes = [].concat(Sky.pipes, Terrain.pipes, Post.pipes, Skier.pipes, Deer.pipes || [], Trees.pipes, Spray.pipes, Grains.pipes, Dust.pipes, Nebula.pipes, Clouds.pipes, Shafts.pipes, Tracks.pipes, Wind.pipes);
   pipes.push(...Gates.pipes);
+  if (typeof ResortProps !== 'undefined' && ResortProps.pipes) pipes.push(...ResortProps.pipes);
   for (let i = 0; i < pipes.length; i++) { const p = pipes[i]; if (p.held) continue; if (gfx.finishPipelineAsync) await gfx.finishPipelineAsync(p); else gfx.finishPipeline(p); if (stage && !manual && i % 6 === 5) stage(0.70 + 0.16 * (i + 1) / pipes.length, null); }
   await step(0.87, '铺雪');
   fit();
@@ -174,14 +174,15 @@ function tick(dt, draw) {
   Game.update(dt);
   if (App.camHook) App.camHook(dt);                                     // (in the headset the lens is the player's own head, set on the game's camera: 21_xr.js)
   const cp = Render.cam.pos, S = Game.s, st = App.state;
+  const z3d = typeof ResortProps !== 'undefined' && ResortProps.zoomOut && Course.resort;
   Tracks.step(Game.root, Game.pose, S);
-  Render.updateOrigin(cp);
-  if (draw !== false) Terrain.update(cp[0], cp[2]);
+  Render.updateOrigin(z3d ? [350, 1200, -2000] : cp);
+  if (draw !== false) Terrain.update(z3d ? 350 : cp[0], z3d ? -464 : cp[2]);
   { const sr = Skier.update(Game.root, Game.pose, Render.origin);
     // (snowboard, deep carve: the front hand on the snow throws a little spray, Spray.handDrag)
     // (either hand: on 真人表 the back hand is the one that rests on the snow on a toe turn, and the solver reports each hand's own contact, J.dragL / J.dragR)
     if (sr && sr.J && !S.air && typeof Board !== 'undefined' && Board.on() && Skier.toWorld) for (const [dk, gk] of [['dragL', 'gripL'], ['dragR', 'gripR']]) if (sr.J[dk] > 0.3) { const q = Skier.toWorld(sr.J[gk]), o = Render.origin; Spray.handDrag(App.t, dt, [q[0] + o[0], q[1] + o[1], q[2] + o[2]], S.v, sr.J[dk]); } }
-  Trees.update(Render.cam, Render.origin, Render.W / Render.H, Game.root.pos, dt);
+  if (!z3d) Trees.update(Render.cam, Render.origin, Render.W / Render.H, Game.root.pos, dt);
   Gates.update(Render.cam, Render.origin, Game.root.pos, dt, App.t);
   Deer.update(dt, App.t);
   st.speed = S.speed; st.lean = S.lean; st.playerPos = Game.root.pos; st.air = S.air;
@@ -483,5 +484,36 @@ if (Par.W) { }          // (a background thread of the start-up: it only answers
 else if (QS.has('manual') && !QS.has('ui')) document.getElementById('app').classList.add('bare');
 else {
   UI.init();
-  boot(UI.stage).then(() => { UI.ready(); lastT = performance.now(); requestAnimationFrame(loop); if (QS.has('autostart') || (self.COLD_SMOKE && self.COLD_SMOKE.autostart)) UI.go(); }).catch(e => { if (!retryOnWebGL2(e)) reportError(e); });
+  if (typeof TrailMap !== 'undefined' && TrailMap.init) TrailMap.init();
+  if (typeof TrailSign !== 'undefined' && TrailSign.init) TrailSign.init();
+  if (typeof WorldMap !== 'undefined' && WorldMap.init) WorldMap.init();
+  // Wire B key & #walk-btn for Bootpack / Walk uphill mode
+  {
+    const wb = document.getElementById('walk-btn'), we = document.getElementById('walk-exit');
+    if (wb) wb.addEventListener('click', e => { e.stopPropagation(); if (typeof Game !== 'undefined' && Game.toggleWalk) Game.toggleWalk(); if (e.detail) wb.blur(); });
+    if (we) we.addEventListener('click', e => { e.stopPropagation(); if (typeof Game !== 'undefined' && Game.toggleWalk) Game.toggleWalk(false); });
+    addEventListener('keydown', e => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      const tag = e.target && e.target.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.code === 'KeyB' && typeof Game !== 'undefined' && Game.toggleWalk && Game.mode === 'run') {
+        e.preventDefault(); Game.toggleWalk();
+      }
+    });
+  }
+  boot(UI.stage).then(() => {
+    UI.ready();
+    const directRev = /\/revelstoke\/?$/i.test(location.pathname);
+    if (directRev || QS.has('autostart') || (self.COLD_SMOKE && self.COLD_SMOKE.autostart)) {
+      if (typeof WorldMap !== 'undefined' && WorldMap.hide) WorldMap.hide();
+      UI.go();
+      // Default to 3D Overhead Zoom-Out view when starting at /revelstoke so player can pick a lift top to drop in
+      setTimeout(() => {
+        if (typeof ResortProps !== 'undefined' && ResortProps.toggleZoom && Course.resort) ResortProps.toggleZoom(true, true);
+      }, 160);
+    } else if (typeof WorldMap !== 'undefined' && WorldMap.show) {
+      WorldMap.show();
+    }
+    lastT = performance.now();
+    requestAnimationFrame(loop);
+  }).catch(e => { if (!retryOnWebGL2(e)) reportError(e); });
 }

@@ -25,30 +25,15 @@ const UI = (() => {
     // the title's small row: 排行榜 (小红书: shown by 19b_rank.js) · 视角 · 设置
     const keysB = el.more.querySelector('[data-sec="keys"]'); if (keysB) keysB.remove();
     const mkMore = (sec, icon, zh, id) => { const b = document.createElement('button'); b.type = 'button'; if (sec) b.dataset.sec = sec; if (id) b.id = id; b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true">' + icon + '</svg><span></span>'; I18N.live(b.lastChild, zh); return b; };
-    const rankB = mkMore(null, '<path d="M6 3.5h8v4a4 4 0 0 1-8 0z"/><path d="M6 5H3.5v1.2A2.8 2.8 0 0 0 6.3 9M14 5h2.5v1.2A2.8 2.8 0 0 1 13.7 9M10 11.5v3M7 16.5h6"/>', '排行榜', 't-rank');
-    rankB.hidden = true; rankB.dataset.board = '1';
     const optB = mkMore('opt', '<circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6"/>', '设置');
     const v = el.more.querySelector('[data-sec="view"]');
-    el.more.insertBefore(rankB, v || el.more.firstChild); if (v) v.after(optB); else el.more.appendChild(optB);
-    el.tRank = rankB;
-    // (用户 2026-11-24 19:24 UTC「我从多人离开以后就看不到这个多人的入口了…刚开始跟滑开以后的设置是2套这个菜单」) the title and the menu
-    //   offer the same ways to play, in the same order: 自由滑 (继续滑) · 挑战 · 一起滑. 一起滑 (#mpgo on the title, #m-mp in the menu) is put
-    //   there by 99b_net.js where it runs (the web build): on the title it stands as the third big button beside 自由滑 and 挑战, and the row
-    //   goes three wide when it shows. In the menu #m-mp follows #m-chal, which already stands after 继续滑
-    const act = el.more.parentNode, mpOn = () => { const m = document.getElementById('mpgo'); act.classList.toggle('mp3', !!(m && !m.hidden && m.parentNode === act)); };
-    const mpMove = () => { const m = document.getElementById('mpgo'); if (m && m.parentNode !== act) act.insertBefore(m, el.more); mpOn(); };
-    mpMove();
-    try { new MutationObserver(mpMove).observe(act, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] }); } catch (e) { }
-    // and in the menu, whoever comes in when: 一起滑 right after 挑战 (or after 继续滑 where there is no 挑战)
-    const mpNav = () => { const m = q('#m-mp'); if (!m) return; const a = q('#m-chal') || q('#m-go'); if (a && a.nextElementSibling !== m) a.after(m); };
-    mpNav();
-    try { new MutationObserver(mpNav).observe(nav, { childList: true }); } catch (e) { }
+    if (v) v.after(optB); else el.more.appendChild(optB);
     // the menu's column, in the order of what a player reaches for
-    const order = ['#m-back', '#m-k', '#m-go', '[data-sec="rank"]', '#m-photo', '#m-top'];
+    const order = ['#m-back', '#m-k', '#m-photo', '#m-top'];
     for (const s of order) { const n = q(s); if (n) nav.appendChild(n); }
     const sep = document.createElement('i'); sep.className = 'msep'; nav.appendChild(sep);
-    const row = document.createElement('div'); row.className = 'mrow'; nav.appendChild(row);          // (视角 · 设置 · 分享: small tiles side by side)
-    for (const s of ['[data-sec="opt"]', '[data-sec="share"]']) { const n = q(s); if (n) { n.classList.add('mi'); n.classList.remove('sm'); row.appendChild(n); } }
+    const row = document.createElement('div'); row.className = 'mrow'; nav.appendChild(row);
+    for (const s of ['[data-sec="opt"]']) { const n = q(s); if (n) { n.classList.add('mi'); n.classList.remove('sm'); row.appendChild(n); } }
     for (const s of ['[data-sec="keys"]', '[data-sec="mt"]']) { const n = q(s); if (n) { n.classList.add('mbsub'); nav.appendChild(n); } }
     for (const n of [...nav.querySelectorAll('.msep')]) if (n !== sep) n.remove();
     for (const s of ['[data-sec="sky"]', '[data-sec="seg"]', '[data-sec="ev"]', '[data-sec="vers"]']) { const n = q(s); if (n) nav.appendChild(n); }          // (developer mode only)
@@ -86,7 +71,7 @@ const UI = (() => {
   U.init = function () {
     el = { app: $('app'), veil: $('veil'), shade: $('shade'), load: $('load'), fill: $('load-fill'), stage: $('load-stage'), title: $('title'), go: $('go'), how: $('how'), hud: $('hud'),
       seg: $('seg'), segEn: $('seg-en'), segCn: $('seg-cn'), hint: $('hint'), hintT: $('hint-t'), spd: $('spd'), tach: $('tach'), drop: $('drop'), snd: $('snd'), fs: $('fs'),
-      bar: $('bar'), mn: $('mn'), menu: $('menu'), nav: $('menu').querySelector('nav'), pane: $('mpane'), mk: $('m-k'), mGo: $('m-go'), mTop: $('m-top'), mBack: $('m-back'), oSnd: $('o-snd'), oFs: $('o-fs'), oLang: $('o-lang'), oQ: $('o-q'),
+      bar: $('bar'), mn: $('mn'), menu: $('menu'), nav: $('menu').querySelector('nav'), pane: $('mpane'), mk: $('m-k'), mTop: $('m-top'), mBack: $('m-back'), oSnd: $('o-snd'), oFs: $('o-fs'), oQ: $('o-q'),
       time: $('sw-time'), kinds: $('sw-seg'), ev: $('sw-ev'), view: $('sw-view'), seed: $('sw-seed'), skied: $('sw-skied'), more: $('more'), drop2: $('drop2'), vw: $('vw'),
       say: $('say'), sayK: $('say-k'), sayV: $('say-v'), cut: $('cut'), jump: $('jump'), tuck: $('tuck'), cross: $('cross'),
       pause: $('pause'), pauseS: $('pause-s'), pauseT: $('pause-t'), steer: $('steer'), steerV: $('steer-v'), chg: $('chg'),
@@ -133,7 +118,7 @@ const UI = (() => {
       if (e.code === 'Escape' && U.layerTop() && U.layerTop() !== 'menu') { e.preventDefault(); U.back(); return; }
       if (U.open && e.code === 'Escape') { e.preventDefault(); U.menu(false); return; }
       if (mine) { muteKey(e.code); return; }
-      if (U.open && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); muteKey(e.code); el.mGo.click(); return; }          // (nothing in the menu has the focus: Enter, or space as the owner asked, is the top line, 继续滑 or 出发)
+      if (U.open && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); muteKey(e.code); if (U.state === 'title') U.go(); else U.menu(false); return; }
       if ((e.code === 'Enter' || e.code === 'Space') && U.state === 'title' && !U.open) { e.preventDefault(); muteKey(e.code); U.go(); }
       else if (e.code === 'KeyM') { U.sound(!Sound.on); if (U.open) paint(); }
       else if (e.code === 'KeyF') U.fullscreen();
@@ -167,8 +152,6 @@ const UI = (() => {
     goldLine();
     // (Variants 'tmusic' b: the score plays under the title page, so the first touch anywhere there may start the sound, as browsers require)
     document.addEventListener('pointerdown', () => { try { if (U.state === 'title' && typeof Music !== 'undefined' && Music.titleOn() && !Sound.unlocked) Sound.unlock(); } catch (e) { } }, true);
-    if (typeof Rank !== 'undefined') try { Rank.init(); } catch (e) { console.warn(e); }          // (the boards, inside 小红书 only: 19b_rank.js)
-    if (typeof XHS !== 'undefined') try { XHS.init(el); } catch (e) { console.warn(e); }            // (the host's buttons, settings, notes, follow: 19c_xhs.js)
   };
   // how the frame lies: wide or tall, turned or not; the stylesheet does the rest
   U.layout = function () {
@@ -181,7 +164,6 @@ const UI = (() => {
     // (inside a frame, as on claude.ai, the phone's tilt is refused: there the finger is the only way, so the title says only that)
     let framed = !!(self.COLD_SMOKE && self.COLD_SMOKE.noTilt); try { framed = framed || window.self !== window.top; } catch (e) { framed = true; }      // (no tilt in a frame, nor in the 小红书 小工具 container)
     U.hh = hh; U.framed = framed; howText();
-    if (typeof XHS !== 'undefined') XHS.layout();
     fitTitle(); requestAnimationFrame(fitTitle);
   };
   // (用户 2026-11-19 19:29 UTC，iPhone 竖拿、小红书里: 标题页的按钮、说明挤在一起，最下一行被切掉) The title's column (name, buttons, the line on how
@@ -304,14 +286,27 @@ const UI = (() => {
       if (Input.used && U.hintT > 1.2 && since > 3.5) { el.hint.classList.remove('on'); U.hintKind = 'gap'; U.hintT = 0; }
       else if (since > 22) { el.hint.classList.remove('on'); U.hintKind = 'done'; }
     }
-    // the name of each run, said as it comes into reach: two and a half seconds before the skier is in it (never twice: a skier who slows
-    // short of the line has already been told; a skier put somewhere else altogether is told afresh)
-    const sg = Course.segAt(-S.p[2] + 2.5 * Math.max(0, -S.v[2]));
-    if (sg.idx < U.segIdx - 1) U.segIdx = -1;
-    if (sg.idx > U.segIdx && since > 1.6 && !dayUp()) {
-      U.segIdx = sg.idx; segCard(sg);
-      // (on a phone held flat the card stands beside the speed, in the sky over the city, and goes sooner: the horizon is the picture there)
-      segHold(el.app.classList.contains('short') && !el.app.classList.contains('desk') ? 2.5 : 3.6);
+    // In Revelstoke resort mode, show the actual named ski run you are currently on
+    if (Course.resort && typeof REVELSTOKE !== 'undefined') {
+      const p = REVELSTOKE.nearestPisteAtXZ(S.p[0], S.p[2]);
+      const nm = p && p.n ? p.n : (REVELSTOKE.elevAtXZ(S.p[0], S.p[2]) > 1850 ? 'Alpine Bowl' : 'Off-Piste');
+      const diff = p && p.d ? p.d.toUpperCase() : 'POWDER';
+      if (nm !== U._lastPiste && since > 1.2 && !dayUp()) {
+        U._lastPiste = nm;
+        el.segEn.textContent = diff + ' · ' + Math.round(REVELSTOKE.elevAtXZ(S.p[0], S.p[2])) + ' M';
+        el.segCn.textContent = nm;
+        segHold(3.4);
+      }
+    } else {
+      // the name of each run, said as it comes into reach: two and a half seconds before the skier is in it (never twice: a skier who slows
+      // short of the line has already been told; a skier put somewhere else altogether is told afresh)
+      const sg = Course.segAt(-S.p[2] + 2.5 * Math.max(0, -S.v[2]));
+      if (sg.idx < U.segIdx - 1) U.segIdx = -1;
+      if (sg.idx > U.segIdx && since > 1.6 && !dayUp()) {
+        U.segIdx = sg.idx; segCard(sg);
+        // (on a phone held flat the card stands beside the speed, in the sky over the city, and goes sooner: the horizon is the picture there)
+        segHold(el.app.classList.contains('short') && !el.app.classList.contains('desk') ? 2.5 : 3.6);
+      }
     }
     spFrame(dt);
     // numbers, ten times a second
@@ -380,6 +375,7 @@ const UI = (() => {
   // 出发: a new run (the bests of each kind stay)
   function newRun() {
     Object.assign(SP, { run: freshRun(), cur: null, res: null, segT: -1, day: null, dayQ: null, days: 1, clock: null });
+    if (typeof TrailMap !== 'undefined' && TrailMap.reset) TrailMap.reset();
     el.day.classList.remove('on', 'held'); el.seg.classList.remove('res'); el.app.classList.remove('res', 'daycard', 'dayright');
   }
   // the skier has been put somewhere else: what was being measured goes, and so does a result not yet shown
@@ -491,7 +487,7 @@ const UI = (() => {
     let r = false; if (U.hh) try { const g = Render.G, o = GOFF.sunScr; r = g[o + 2] > 0 && g[o] < 0.5; } catch (e) { }
     el.day.classList.toggle('r', r); el.app.classList.toggle('dayright', r);
     el.day.classList.remove('on', 'held'); void el.day.offsetWidth; el.day.classList.add('on'); el.app.classList.add('daycard');
-    if (typeof Rank !== 'undefined' && Rank.on) Rank.onDay(); else if (el.dayR) el.dayR.textContent = '';
+    if (el.dayR) el.dayR.textContent = '';
   }
   function dayFrame(dt) {
     const d = SP.day; d.t += dt;
@@ -541,19 +537,18 @@ const UI = (() => {
     for (const k of Object.keys(SEG_TYPES)) el.kinds.appendChild(mkBtn(T(SEG_NAMES[k] || k), 'seg', k));
     el.lapse = $('sw-lapse'); if (el.lapse) for (const x of LAPSES) el.lapse.appendChild(mkBtn(x === 1 ? T('正常') : x + '×', 'lapse', String(x)));
     el.mn.addEventListener('click', e => { e.stopPropagation(); U.menu(); if (e.detail) el.mn.blur(); });
-    el.more.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; if (b.dataset.board) { if (self.__rings && __rings.pickOpen) __rings.pickOpen(true); if (e.detail) b.blur(); return; } if (b.dataset.daily) { U.daily(); if (e.detail) b.blur(); } else U.menu(b.dataset.sec); });
+    el.more.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; if (b.dataset.daily) { U.daily(); if (e.detail) b.blur(); } else U.menu(b.dataset.sec); });
     // the column on the left: a part to open, or one of the ways out
     el.menu.addEventListener('click', e => {
       e.stopPropagation(); const b = e.target.closest('button'); if (!b) { if (e.target === el.menu || e.target.classList.contains('scrim')) U.menu(false); return; } const d = b.dataset;
-      if (b === el.mBack) { U.menu(false); return; }          // (返回: the layer under it comes back, nothing starts)
-      if (b === el.mGo) { if (U.state === 'title') U.go(); else U.menu(false); return; }
+      if (b === el.mBack) { U.menu(false); return; }
       if (b === el.mTop) { U.toTop(); return; }
       if (b.id === 'm-photo') { if (typeof Photo !== 'undefined') Photo.enter(); if (e.detail) b.blur(); return; }
       if (d.gosec) { show(d.gosec); if (e.detail) b.blur(); return; }
       if (d.sec && (b.parentNode === el.nav || (U.mb && el.nav.contains(b)))) { show(d.sec); return; }
       if (d.time) U.setTime(d.time); else if (d.seg) U.gotoKind(d.seg); else if (d.view) U.setView(d.view); else if (d.mtn) U.pickMountain(d.mtn); else if (d.new) U.newMountain(); else if (d.daily) U.daily();
       else if ('animal' in d) { U.animal(d.animal); U.menu(false); } else if (d.plane) { U.plane(); U.menu(false); }
-      else if (b === el.oSnd) U.sound(!Sound.on); else if (b === el.oFs) U.fullscreen(); else if (b === el.oLang) I18N.set(EN() ? 'zh' : 'en'); else if (b === el.oQ) { Quality.cycle(); paint(); }
+      else if (b === el.oSnd) U.sound(!Sound.on); else if (b === el.oFs) U.fullscreen(); else if (b === el.oQ) { Quality.cycle(); paint(); }
       else if (d.vn) { const V = varMod(); if (V) try { V.set(d.vn, d.vid); } catch (err) { console.warn(err); } paint(); }
       else if (d.vreset) { const V = varMod(); if (V && V.reset) try { V.reset(); } catch (err) { console.warn(err); } paint(); }
       else if (d.wx) U.setWeather(d.wx); else if (d.lapse) U.setLapse(+d.lapse);
@@ -597,15 +592,9 @@ const UI = (() => {
     for (const b of el.nav.querySelectorAll('button[data-sec]')) b.classList.toggle('on', b.dataset.sec === s || (U.mb && b.dataset.sec === 'opt' && (s === 'keys' || s === 'mt')));
     for (const x of el.pane.children) x.classList.toggle('on', x.dataset.sec === s);
     el.pane.scrollTop = 0; paint();
-    if (s === 'rank' && typeof Rank !== 'undefined') Rank.show();
-    if (s === 'share' && typeof XHS !== 'undefined') XHS.show();
   }
-  // layers (用户 2026-11-19 21:19 UTC：「菜单要有层级 modal 然后可以轻松退回去」). Every panel that opens over the page (菜单, 挑战, 路线卡) is
-  // one layer: the page under it is dimmed and takes no tap, and 返回, a tap on the dimmed picture, Esc, or the phone's own back (Android's
-  // key, the iPhone's edge swipe: one history step per layer, outside 小红书 whose host owns its back) close the top layer only, never
-  // start a run. U.layer(name, true, close) when a panel opens, U.layer(name, false) when it closes, however it was closed
   const LY = []; let lyH = 0, lySkip = 0, lyPop = false;
-  const lyHist = () => { try { return typeof history !== 'undefined' && history.pushState && !(typeof XHS !== 'undefined' && XHS.on); } catch (e) { return false; } };
+  const lyHist = () => { try { return typeof history !== 'undefined' && history.pushState; } catch (e) { return false; } };
   U.layer = function (name, on, close) {
     const i = LY.findIndex(l => l.name === name);
     if (on && i < 0) { LY.push({ name, close }); if (lyHist()) try { history.pushState({ csLayer: LY.length }, ''); lyH++; } catch (e) { } }
@@ -631,7 +620,7 @@ const UI = (() => {
     if (on && U.state === 'run') holdOn();
     U.open = on; if (on) { if (!el.pane.querySelector('section.on')) show(sec); paint(); el.say.classList.remove('on'); sayT = 0; }
     const run = U.state === 'run';
-    el.mk.textContent = T(run ? 'PAUSED · 暂停' : 'MENU · 菜单'); if (el.mBack) el.mBack.lastChild.textContent = T('返回'); el.mGo.textContent = T(run ? '继续滑' : '自由滑'); el.mTop.hidden = !run;
+    el.mk.textContent = run ? 'PAUSED' : 'MENU'; if (el.mBack) el.mBack.lastChild.textContent = 'Back'; el.mTop.hidden = !run;
     el.menu.classList.toggle('on', on); el.menu.setAttribute('aria-hidden', on ? 'false' : 'true'); el.mn.setAttribute('aria-expanded', on ? 'true' : 'false');
     el.app.classList.toggle('menuopen', on);          // (the thumbs' buttons step aside under it)
     U.layer('menu', on, () => U.menu(false));
@@ -679,7 +668,6 @@ const UI = (() => {
     el.oSnd.textContent = T(Sound.on ? '声音 开' : '声音 关'); el.oSnd.classList.toggle('on', !!Sound.on); el.oSnd.setAttribute('aria-pressed', Sound.on ? 'true' : 'false');
     const fsOK = !U.hh && fsAvail(), full = !!document.fullscreenElement;
     el.oFs.hidden = !fsOK; el.oFs.classList.toggle('on', full); el.oFs.textContent = T(full ? '退出全屏' : '全屏');
-    if (el.oLang) el.oLang.textContent = EN() ? '中文' : 'English';
     if (el.oQ) { const q = T(Quality.label()); if (el.oQ.textContent !== q) el.oQ.textContent = q; el.oQ.classList.toggle('on', Quality.pick !== 'auto'); }
     paintVariants();
   }
@@ -690,7 +678,7 @@ const UI = (() => {
     if (el.lapse) for (const b of el.lapse.children) b.textContent = +b.dataset.lapse === 1 ? T('正常') : b.dataset.lapse + '×';
     evSig = vwSig = vSig = wxSig = null;
     U.layout();
-    const run = U.state === 'run'; el.mk.textContent = T(run ? 'PAUSED · 暂停' : 'MENU · 菜单'); el.mGo.textContent = T(run ? '继续滑' : '自由滑');
+    const run = U.state === 'run'; el.mk.textContent = run ? 'PAUSED' : 'MENU';
     if (U.hintKind && el.hint.classList.contains('on') && !/gap|done/.test(U.hintKind)) showHint(U.hintKind);
     if (U.state === 'run' && U.segIdx >= 0) { try { const sg = Course.segs[U.segIdx]; if (sg) segCard({ idx: U.segIdx, type: sg.type }); } catch (e) { } }
     if (el.tune) for (const n of el.tune.querySelectorAll('[data-zh]')) n.textContent = T(n.dataset.zh);

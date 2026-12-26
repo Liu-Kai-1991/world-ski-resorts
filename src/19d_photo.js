@@ -174,11 +174,6 @@ const Photo = self.Photo = (() => {
     el.flash.classList.remove('on'); void el.flash.offsetWidth; el.flash.classList.add('on');
     P.shots++;
     const name = fileName();
-    if (typeof XHS !== 'undefined' && XHS.on && XHS.saveShot) {          // inside 小红书: straight into the album
-      url = cv.toDataURL('image/jpeg', 0.92);
-      XHS.saveShot(url).then(ok => tell(ok ? '已存到相册' : '没能存到相册'), () => tell('没能存到相册')).finally(() => { busy = false; });
-      return;
-    }
     cv.toBlob(b => {
       busy = false; if (saved !== session) return; if (!b) { tell('没能拍下来'); return; }
       if (hand()) showShot(b, name);

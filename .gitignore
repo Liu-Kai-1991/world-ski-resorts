@@ -15,3 +15,9 @@ ios/App/Assets.xcassets/SkiTuck.imageset/*.svg
 visionos/App/Assets.xcassets/**/*.png
 # made by the measuring scripts in tools/perf
 tools/perf/tmp/
+# raw Revelstoke DEM/OSM source downloads (baked into src/02b_revelstoke_data.js)
+data/rev_dem/
+data/rev_outer/
+data/rev_osm.xml
+data/revelstoke_osm.json
+data/terrarium_*.png

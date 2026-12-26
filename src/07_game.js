@@ -180,7 +180,7 @@ const Input = (() => {
 })();
 
 const Game = (() => {
-  const G = { mode: 'title', t: 0, runT: 0, timeScale: 1, shake: 0, fovKick: 0, events: [], onStep: null, dist: 0, drop: 0, topSpeed: 0 };
+  const G = { mode: 'title', t: 0, runT: 0, timeScale: 1, shake: 0, fovKick: 0, events: [], onStep: null, dist: 0, drop: 0, topSpeed: 0, walkMode: false, walkAnim: 0, walkYaw: 0, walkPhase: 0, walkSpeed: 0 };
   // the body on its legs: stiffness about the stance and toward the end of the travel, damping as they fold and (more) as they push back, how
   // far the legs reach down (E_MAX) and fold (E_MIN) from where they stand, the most they press in a turn or a dip and in a hard landing, how
   // fast the load that others read may change, how much of a mogul the body is told about and what a field of them costs, what a landing
@@ -241,8 +241,8 @@ const Game = (() => {
   // the hands and poles while skiing (see updatePose): a as before (hands low, the plant only in slow linked turns); b: hands ahead at the belt,
   // a plant at every edge change; c: the same, carried higher and wider, the outside hand thrown on round the turn (a freeride look)
   // HANDS: [wider, higher, further forward, higher and further forward for the outside hand, the same for the inside one] in metres, added to the stance's own
-  const HANDS = { a: [0, 0, 0, 0, 0, 0, 0], b: [0.03, 0.07, 0.07, 0.04, 0.05, 0.12, 0.10], c: [0.06, 0.12, 0.10, 0.08, 0.09, 0.16, 0.12] }, PL_LEAD = 0.16, PL_HOLD = 0.14;
-  if (typeof Variants !== 'undefined') Variants.def('poles', '持杖', [['a', '原样'], ['b', '手在前'], ['c', '更舒展']], 'b');
+  const HANDS = { a: [0, 0, 0, 0, 0, 0, 0], b: [0.05, 0.11, 0.10, 0.06, 0.07, 0.15, 0.13], c: [0.08, 0.14, 0.13, 0.08, 0.10, 0.18, 0.15] }, PL_LEAD = 0.24, PL_HOLD = 0.22;
+  if (typeof Variants !== 'undefined') Variants.def('poles', '持杖', [['a', '原样'], ['b', '手在前'], ['c', '更舒展']], 'c');
   // how the body moves under what the physics does (see updatePose, "motion"): a as before (the trunk turns with the skis, the poles swing on a clock);
   // b: shoulders and head stay on the fall line while the legs turn under them, a flex-and-rise through each edge change, a landing that is
   // soaked up and comes back past level once, a little chatter from the snow at speed
@@ -299,10 +299,13 @@ const Game = (() => {
   const SB_PIV = 1.6, SB_GO = 0.42, SB_V0 = 0.8, SB_SL = -0.08;
   const boardOn = () => typeof Board !== 'undefined' && Board.on();
   G.reset = function (s0 = 14) {
-    const c = Course.at(s0, pc), x = c.cx, z = -s0, h = Course.height(x, z, 0.5);
+    let x, z;
+    if (Course.resort && Course.startXZ) { x = Course.startXZ[0]; z = Course.startXZ[1]; }
+    else { const c = Course.at(s0, pc); x = c.cx; z = -s0; }
+    const h = Course.height(x, z, 0.5);
     S.p = [x, h, z]; S.v = [0, 0, 0]; S.lean = S.leanV = S.beta = 0; S.air = false; S.speed = 0; S.tuck = 0; S.crash = 0; S.h = h; S.e = 0;
     const n = Course.normal(x, z, 0.35); S.n = [n[0], n[1], n[2]]; S.t = [0, 0, -1]; S.r = [1, 0, 0];
-    cam.init = false; G.runT = 0; G.dist = 0; G.drop = 0; G.topSpeed = 0; G.y0 = h; acc = 0; pose.init = false;
+    cam.init = false; G.runT = 0; G.dist = 0; G.drop = 0; G.topSpeed = 0; G.y0 = h; G.finished = false; G.walkMode = false; G.walkAnim = 0; G.walkPhase = 0; G.walkSpeed = 0; acc = 0; pose.init = false;
     still();
     // (单板横站: a board put at the start stands across, the title page too; a scripted run's push-off sets it straight again, G.start)
     S.sbStand = boardOn() ? 1 : 0; if (S.sbStand) { S.beta = -PI / 2; S.lean = SB_SL; }
@@ -447,7 +450,7 @@ const Game = (() => {
     // the flank, read as an invisible hand dragging the skier back up against gravity.) What keeps a skier near the run is what can be
     // seen: the land (03_course.js: banks rise either side; off a ridge the flank runs down into hollows whose floors climb back to a
     // shoulder level with the run) and the snow, deep and unpacked off the run, which drags (below)
-    const eo = Course.rich ? Course.offRun(p[0], p[2]) : Math.abs(p[0] - c.cx) - c.hw; S.off = eo;      // (on the richer mountain a lane beside the run is not off it)
+    const eo = Course.resort && typeof REVELSTOKE !== 'undefined' ? Math.max(0, REVELSTOKE.trailDistAtXZ(p[0], p[2]) - 4) : (Course.rich ? Course.offRun(p[0], p[2]) : Math.abs(p[0] - c.cx) - c.hw); S.off = eo;      // (on the richer mountain a lane beside the run is not off it)
     // (no steering turns the skier on round until it faces up the hill: as the line swings across the slope the lean asked for fades to
     // nothing, so a turn held too long ends as a traverse, still going down; height is only ever won on speed already in hand. The slope is
     // the land's own under the skier, its fall line taken over some fifteen metres so that a bump or a roller does not swing it, the same on
@@ -606,7 +609,8 @@ const Game = (() => {
     // the air drags on the whole of the speed, wherever it points (in flight too); a tuck halves it, and the player's own tuck counts for more than the one the body falls into at speed
     const sp3 = Math.hypot(v[0], v[1], v[2]), kd = lerp(0.0036, 0.0021, Math.max(0.55 * S.tuck, S.tuckIn)) * sp3;
     let ax = n[0] * N + rx * aLat + tx * aTan - kd * v[0], ay = -GRAV + n[1] * N + ry * aLat + ty * aTan - kd * v[1], az = n[2] * N + rz * aLat + tz * aTan - kd * v[2];
-    if (contact && sp < 2.5 && !(TB && Math.abs(u) > 0.3)) { const k = 1.6 * (1 - sp / 2.5); ax += fx * k; ay += fy * k; az += fz * k; }     // never stall: a gentle push down the fall line
+    if (contact && sp < 2.5 && !G.finished && !(TB && Math.abs(u) > 0.3)) { const k = 1.6 * (1 - sp / 2.5); ax += fx * k; ay += fy * k; az += fz * k; }     // never stall: a gentle push down the fall line
+    if (contact && G.finished && sp > 0.1) { const bk = Math.min(sp / dt, 1.4 + 0.08 * sp); ax -= tx * bk; ay -= ty * bk; az -= tz * bk; }
     v[0] += ax * dt; v[1] += ay * dt; v[2] += az * dt;
     p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;
     // trees: brushing the branches slows a little and shakes snow loose, hitting a trunk throws the skier off line
@@ -1081,20 +1085,12 @@ const Game = (() => {
     // a double-pole stroke is drawn by the skier from pose.dp: while one runs, the turn pole plant, the tuck and the balance arms stand back
     const dpK = fl.dpK = damp(fl.dpK, S.dp > 0 ? 1 : 0, 14, kd); pose.dp = S.dp || 0; pose.dpn = S.dpMore ? 1 : 0; pose.chg = S.charge || 0;
     fl.crashK = damp(fl.crashK, S.crash, S.crash > fl.crashK ? 25 : 60, kd); const crash = fl.crashK;
-    // tuck when running straight and fast
-    // (above a hundred an hour a racer holds the tuck through long turns too, and only stands out of it to turn hard)
-    const fast = smooth(24, 31, sp), wantTuck = (!S.air && sp > 15 && Math.abs(S.u) < lerp(0.12, 0.55, fast) && Math.abs(S.lean) < lerp(0.14, 0.40, fast) && S.crash <= 0 && !(S.dp > 0)) ? 1 : 0;
-    S.tuckT = wantTuck ? S.tuckT + dt : 0; S.tuck = damp(S.tuck, S.tuckT > 0.45 ? 1 : 0, wantTuck ? 2.5 : 6, dt);
-    // (...and at that pace nobody stands tall even to turn: between tucks it is a high tuck, hands forward and together, lower the gentler the turn)
-    pose.tuckHi = damp(pose.tuckHi || 0, 0.62 * fast * (1 - 0.5 * sat((Math.abs(S.lean) - 0.4) / 0.45)) * (1 - w) * (1 - sat(S.crash * 5)), 3, dt);
-    // (in the air the tuck is let go as the flight shape comes on, unless the player is holding one; a hard landing folds the chest down over the knees)
-    // (mo4 b: nobody jumps out of a tuck. The tuck the skier falls into by itself at speed was kept through the wind-up and the legs' drive and let
-    // go only as the flight's shape came on, a fifth of a second into the air: off a kicker the skis left the snow under knees bent 93 degrees.
-    // It is let go as the jump is wound up (fl.prep: the player's wind-up, or the body's own for a lip it sees coming), at the tuck's own pace,
-    // and stays off from the drive's first step until the skis are down again (fl.pop). Let go only with the drive it had to go twice as fast:
-    // the trunk came up 50 degrees in a seventh of a second, a jolt in arms and head at every take-off. One the player holds is kept, as before)
+    // PSIA style: NEVER drop into a racing egg-tuck — stay upright, balanced, and athletic with hands forward.
+    const wantTuck = 0;
+    S.tuckT = 0; S.tuck = damp(S.tuck, 0, 8, dt);
+    pose.tuckHi = damp(pose.tuckHi || 0, 0, 8, dt);
     fl.pop = S.popT >= 0 || fl.pop && S.air ? 1 : 0; const rdy = MO4 ? Math.max(fl.pop, fl.prep || 0) : 0;
-    pose.tuck = sat(spring(fl, 'tk', Math.max(Math.max(S.tuck, pose.tuckHi) * (1 - w) * (1 - rdy), (S.tuckIn || 0) * (1 - q.own)) * (1 - dpK) + q.tuck + 0.45 * fl.soak, 11, kd));
+    pose.tuck = sat(spring(fl, 'tk', q.tuck + 0.35 * fl.soak, 11, kd));
     pose.air = 0.42 * w * (1 - q.own) + q.air; pose.onSnow = S.contact ? 1 : 0;      // (新求解器, 08j_solver.js: whether the skis have snow under them, the physics' own word, not eased)
     // the body stands where the forces put it. Its inclination follows what the snow is pushing back with (sideways push over load: the
     // angle at which a skier is in balance), not the steering that causes it: so it is into the turn the moment the edges bite, and back
@@ -1298,10 +1294,8 @@ const Game = (() => {
     if (dt > 0) { const lv = fl.lnV = damp(fl.lnV || 0, (fl.lean - (fl.lnP == null ? fl.lean : fl.lnP)) / dt, 25, dt); fl.lnP = fl.lean; fl.plT = (fl.plT || 0) + dt;
       const sn = Math.sign(fl.lean); if (!fl.plSg) fl.plSg = sn; if (sn === fl.plSg) fl.plPk = Math.max(fl.plPk || 0, Math.abs(fl.lean));
       const sg = fl.plSg, tc = sn === sg ? (fl.lean * lv < 0 ? Math.abs(fl.lean / lv) : 9) : Math.abs(fl.lean) < 0.25 ? 0 : 9;   // (crossed already, between two steps: at once)
-      // (fast, the pole is only swung forward and flicked toward the snow, not planted: at 50 km/h and more a tip held in the snow is left
-      // behind by a third of a metre a frame, and the pole whipped back and was pulled out again within three or four frames, a twitch of the
-      // hand and the pole at every turn, owner 2026-11-13 '手还有杆莫名其妙抽搐'. A plant asked for at half its reach never touches: no pin)
-      if (sg && tc < PL_LEAD) { const pk = fl.plPk || 0; fl.plSg = -sg; fl.plPk = 0; if (pk > 0.14) { fl.plS = -sg; fl.plT = 0; fl.plDur = tc + PL_HOLD; fl.plK = lerp(0.62, 1, smooth(0.14, 0.32, pk)) * lerp(1, 0.5, smooth(8, 13, sp)); } } }
+      // PSIA crisp rhythmic pole plant before every edge change, visible at all cruising speeds
+      if (sg && tc < PL_LEAD) { const pk = fl.plPk || 0; fl.plSg = -sg; fl.plPk = 0; if (pk > 0.10) { fl.plS = -sg; fl.plT = 0; fl.plDur = tc + PL_HOLD; fl.plK = lerp(0.82, 1.0, smooth(0.10, 0.28, pk)); } } }
     const plWant = side => Variants.val.poles === 'a' ? quiet * sat(side * S.leanV * 0.75 - 0.15) * smooth(0.62, 0.20, -side * S.lean) * smooth(0.20, 0.03, side * S.lean)
       : fl.plS === side && fl.plT < (fl.plDur || 0) ? quiet * fl.plK : 0;
     // hands ahead: a skier carries the hands in front and a little wide, at the height of the belt, the outside hand reaching on round the turn;
@@ -1325,14 +1319,15 @@ const Game = (() => {
       if (mcK > 0) pose[key] = lerp(pose[key], (side < 0 ? MC.plL : MC.plR) * quiet * lerp(1, 0.5, smooth(8, 13, sp)), mcK);      // (mocap: the plant is where the turn is, no spring)
       const a = side < 0 ? pose.armL : pose.armR, pl = pose[key], g = grabs ? 0 : side < 0 ? q.gL : q.gR;
       const out = sat(-side * sLn * 1.6) * (1 - mcK), inn = sat(side * sLn * 1.6) * (1 - mcK), ac = act * (1 - g), HA = fl.ha, hm = side < 0 ? MC.hL : MC.hR;
-      a[0] = side * (0.03 * pl + hx - 0.13 * g + HA[0] * ac) + (side < 0 ? q.ax : q.bx) * hk; a[1] = 0.03 * pl + hy - 0.6 * g + (HA[1] + HA[3] * out + HA[5] * inn) * ac + (side < 0 ? q.ay : q.by) * hk; a[2] = -0.10 * pl + hz + 0.32 * g - (HA[2] + HA[4] * out + HA[6] * inn) * ac + (side < 0 ? q.az : q.bz) * hk;
+      a[0] = side * (0.055 * pl + hx - 0.13 * g + HA[0] * ac) + (side < 0 ? q.ax : q.bx) * hk; a[1] = 0.065 * pl + hy - 0.6 * g + (HA[1] + HA[3] * out + HA[5] * inn) * ac + (side < 0 ? q.ay : q.by) * hk; a[2] = -0.17 * pl + hz + 0.32 * g - (HA[2] + HA[4] * out + HA[6] * inn) * ac + (side < 0 ? q.az : q.bz) * hk;
       if (mcK > 0) for (let i = 0; i < 3; i++) a[i] += hm[i] * ac * gnd * mcK;
     }
     // (b: the poles do not swing to a clock: they nod with how the legs are loaded and with the body going over, and with the snow's chatter)
     pose.swing = lerp(Math.sin(G.t * 2.3) * 0.25 + S.leanV * 0.12, S.leanV * 0.12 + 0.16 * clamp(fl.pump, -1, 1) + 6 * (fl.chat || 0), mo) * hk * (1 - mcK);
     // (angulation: in a turn the knees and hips go inside and the chest stays nearer upright over the outside ski; the more it is laid over the more so.
     // Through a spring: the trunk comes upright a moment after the legs tip in)
-    pose.tilt = spring(fl, 'tlt', -0.17 * fl.lean * cy * smooth(0.08, 0.6, Math.abs(fl.lean)) * gnd, 9, kd) * mo;
+    // Strong PSIA angulation: hips & knees tip into the turn while torso stays upright and facing down the fall line
+    pose.tilt = spring(fl, 'tlt', -0.28 * fl.lean * cy * smooth(0.06, 0.55, Math.abs(fl.lean)) * gnd, 9, kd) * mo;
     // ---- motion b, the legs. Through an edge change the body flexes to let the old turn go (the edges come off as the knees fold), rises as it goes
     // over the skis into the new one, and sinks onto the new outside ski as it loads (that last part is the physics' own load, pump, above). Read off
     // the lean and how fast it is going: rel while it is going back toward upright from a turn, ent while it is leaving upright for the next.
@@ -1351,6 +1346,36 @@ const Game = (() => {
       const foT = FB ? clamp((0.55 * ent - 0.35 * rel - 0.06 * (S.aDrag || 0)) * gnd, -0.6, 0.6) : 0;
       pose.fore = clamp(pose.fore + spring(fl, 'foB', foT, 5.5, kd) * (1 - mcK), -1, 1);       // (the snow's chatter is not put into the knee bend: with the feet on the snow that moved the hips and everything above them)
       for (const a of [pose.armL, pose.armR]) { a[1] += mo * (1.6 * ch * (1 - mcK) - 0.25 * (fl.ld || 0)) * hk; a[2] -= mo * 0.4 * (fl.ld || 0) * hk; } }
+    // Bootpack / Walk mode animation: crouch to unclip skis (0..0.45), hoist onto right shoulder, then stride uphill!
+    if (G.walkMode || G.walkAnim > 0.001) {
+      const targetAnim = G.walkMode ? 1 : 0;
+      const rate = G.walkMode ? 1.05 : 1.25;
+      if (G.walkAnim < targetAnim) G.walkAnim = Math.min(targetAnim, G.walkAnim + dt * rate);
+      else if (G.walkAnim > targetAnim) G.walkAnim = Math.max(targetAnim, G.walkAnim - dt * rate);
+      const a = G.walkAnim;
+      // Bend down briefly while clipping/unclipping bindings (bell curve peaking around a = 0.28)
+      const bend = Math.sin(Math.min(1, a / 0.55) * PI) * 0.62;
+      const stride = G.walkMode && a > 0.7 ? Math.sin(G.walkPhase) : 0;
+      const stepL = Math.max(0, stride) * 0.14 * smooth(0.3, 2.5, G.walkSpeed);
+      const stepR = Math.max(0, -stride) * 0.14 * smooth(0.3, 2.5, G.walkSpeed);
+      pose.carry = smooth(0.28, 0.95, a);
+      pose.crouch = clamp(0.18 + bend + 0.06 * Math.abs(stride), 0, 0.9);
+      pose.lean = 0; pose.bal = 0; pose.edge = 0; pose.tuck = 0; pose.tilt = 0;
+      pose.lead = stride * 0.16 * smooth(0.3, 2.5, G.walkSpeed);
+      pose.liftL = stepL; pose.liftR = stepR;
+      // Right hand rises to shoulder to carry skis; left hand swings rhythmically with hiking stride
+      const holdK = smooth(0.35, 0.92, a);
+      pose.armR[0] = lerp(pose.armR[0], 0.04, holdK);
+      pose.armR[1] = lerp(pose.armR[1], 0.34, holdK);
+      pose.armR[2] = lerp(pose.armR[2], -0.14, holdK);
+      pose.armL[0] = lerp(pose.armL[0], -0.06, holdK);
+      pose.armL[1] = lerp(pose.armL[1], 0.06 + Math.max(0, -stride) * 0.08, holdK);
+      pose.armL[2] = lerp(pose.armL[2], -0.10 - stride * 0.14, holdK);
+      pose.plantL = holdK * Math.max(0, -stride) * 0.55;
+      pose.plantR = 0;
+    } else {
+      pose.carry = 0;
+    }
     if (crash > 0.001) { const wb = Math.sin(crash * 22) * crash; pose.armL[1] += 0.18 * crash + 0.05 * wb; pose.armR[1] += 0.18 * crash - 0.05 * wb; pose.sep += wb * 0.25; }
     // ---- root frame
     // the feet (on the snow they stand on the snow that is drawn; over bumps the body rides a smoother line and the legs make up the difference)
@@ -1410,17 +1435,29 @@ const Game = (() => {
     if (first) { cam.sp = Math.hypot(v[0], v[1], v[2]); cam.spV = 0; }
     const sp = spring(cam, 'sp', Math.hypot(v[0], v[1], v[2]), 16, dt), k = smooth(6, 30, sp), kc = fl.kc;
     // the lens looks down the valley, whichever way the valley is running just here, and goes a little over half way with the skier's own turns
-    const cyw = Course.yawAt(-p[2]), vyaw = lerp(cyw, Math.atan2(v[0], -v[2]), smooth(0.8, 2.5, Math.hypot(v[0], v[2])));
+    // On open 360-degree resorts (Revelstoke), follow the skier's actual travel direction (or local fall line when stopped) without clamping to -z!
+    const fallY = Course.resort ? Math.atan2(S.n[0], -S.n[2]) : Course.yawAt(-p[2]);
+    const hSp = Math.hypot(v[0], v[2]);
+    const vDir = hSp > 0.4 ? Math.atan2(v[0], -v[2]) : fallY;
+    const angWrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+    const cyw = fallY, vyaw = Course.resort ? fallY + angWrap(vDir - fallY) * smooth(0.5, 2.0, hSp) : lerp(cyw, Math.atan2(v[0], -v[2]), smooth(0.8, 2.5, hSp));
     // off the run and going slowly (lost among the trees, getting going again after one), the lens turns away from the skier's own line
     // toward the run: to a point on its middle some thirty metres down, so the open lane between the trees is in the picture and it is
     // plain which way to go; and it stands a little higher and further back to see over the snow. cam.lost 0..1, eased over a second or
     // two either way. (Nothing moves the skier: only the picture turns)
-    { const s0 = -p[2], c = Course.at(s0, _ca), eo = Course.rich ? Course.offRun(p[0], p[2]) : Math.abs(p[0] - c.cx) - c.hw, to = G.mode === 'run' ? smooth(3, 16, eo) * lerp(0.2, 1, smooth(8, 3.5, sp)) : 0;
+    { const s0 = -p[2], c = Course.at(s0, _ca), eo = Course.resort ? Math.max(0, REVELSTOKE.trailDistAtXZ(p[0], p[2]) - 4) : (Course.rich ? Course.offRun(p[0], p[2]) : Math.abs(p[0] - c.cx) - c.hw), to = G.mode === 'run' ? smooth(3, 16, eo) * lerp(0.2, 1, smooth(8, 3.5, sp)) : 0;
       spring(cam, 'lost', first ? 0 : to, to > (cam.lost || 0) ? 1.6 : 1.0, dt * q);
-      if (cam.lost > 1e-3) { const cR = Course.at(s0 + 30, _cb), ry = Math.atan2(cR.cx - p[0], 30); cam.ryaw = 0 * clamp(ry - cyw, -0.3, 0.3); } }
+      if (cam.lost > 1e-3 && !Course.resort) { const cR = Course.at(s0 + 30, _cb), ry = Math.atan2(cR.cx - p[0], 30); cam.ryaw = 0 * clamp(ry - cyw, -0.3, 0.3); } }
     const lost = cam.lost || 0, cyl = cyw + lost * (cam.ryaw || 0);
-    cam.cyaw = damp(cam.cyaw == null || first ? cyl : cam.cyaw, cyl, 1.3, dt * q);
-    cam.yaw = damp(cam.yaw, cam.cyaw + clamp((vyaw - cam.cyaw) * 0.55 * (1 - 0.3 * lost), -0.7, 0.7), 2.4, dt * q);
+    if (Course.resort) {
+      const targetYaw = G.walkMode ? G.walkYaw : vyaw;
+      if (first || cam.yaw == null) cam.yaw = targetYaw;
+      else cam.yaw += angWrap(targetYaw - cam.yaw) * (1 - Math.exp(-3.4 * dt * q));
+      cam.cyaw = cam.yaw;
+    } else {
+      cam.cyaw = damp(cam.cyaw == null || first ? cyl : cam.cyaw, cyl, 1.3, dt * q);
+      cam.yaw = damp(cam.yaw, cam.cyaw + clamp((vyaw - cam.cyaw) * 0.55 * (1 - 0.3 * lost), -0.7, 0.7), 2.4, dt * q);
+    }
     // drift toward the inside of the turn: the curtain hangs just outside the track, and from in here the lens looks along its lit face instead of flying through it
     cam.side = damp(cam.side, S.lean * 0.55 + (S.sbStand ? 0 : S.beta) * 0.5, 2.2, dt * q);
     cam.roll = damp(cam.roll, -S.lean * 0.20, 5, dt * q);
@@ -1617,6 +1654,7 @@ const Game = (() => {
     // other viewpoints (07b_views.js) take the lens over here; the chase camera above keeps running underneath, so switching back is seamless
     const viewOver = G.viewCam && G.viewCam(dt, cam, pos, f);
     /*native{*/G.hasViewOverride = viewOver;/*}native*/
+    if (typeof ResortProps !== 'undefined' && ResortProps.applyZoomCam && ResortProps.applyZoomCam(Render)) return;
     if (viewOver) return;
     Render.setCamera(pos, v3.add(pos, f), [0, 1, 0], cam.fov, cam.roll + vnoise1(t * 13, 3) * sh * 0.5 + (fe && fe.roll || 0));
   }
@@ -1633,22 +1671,82 @@ const Game = (() => {
     // (the lens gives with the lunge, and the skis kick a little snow back: leaving the gate is a moment, not a fade)
     if (S.dp === undefined) cam.launch = 2.2; G.events.push({ type: 'push' });
   };
+  G.toggleWalk = function (force) {
+    if (G.mode !== 'run') return;
+    const next = force == null ? !G.walkMode : !!force;
+    if (next === G.walkMode) return;
+    G.walkMode = next;
+    if (next) {
+      // Face uphill when starting to bootpack so W / Up immediately hikes up into the bowl
+      const n = Course.normal(S.p[0], S.p[2], 0.35);
+      const slopeLen = Math.hypot(n[0], n[2]);
+      G.walkYaw = slopeLen > 0.03 ? Math.atan2(-n[0], n[2]) : Math.atan2(S.t[0], -S.t[2]);
+      G.walkSpeed = 0;
+      S.v[0] *= 0.2; S.v[1] = 0; S.v[2] *= 0.2; S.speed *= 0.2;
+      G.finished = false;
+    } else {
+      // Clicking back into skis: point gently downhill along the fall line
+      const n = Course.normal(S.p[0], S.p[2], 0.35);
+      const l = Math.hypot(n[0], n[2]) || 1;
+      S.t[0] = n[0] / l; S.t[1] = 0; S.t[2] = n[2] / l;
+      S.v[0] = S.t[0] * 1.4; S.v[1] = 0; S.v[2] = S.t[2] * 1.4;
+      S.speed = 1.4; G.y0 = S.p[1]; G.drop = 0;
+    }
+    const bar = document.getElementById('walk-bar');
+    if (bar) bar.classList.toggle('on', next);
+    const btn = document.getElementById('walk-btn');
+    if (btn) btn.classList.toggle('on', next);
+  };
+
+  function stepWalk(dt) {
+    const K = Input.keys;
+    const turn = (K.ArrowRight || K.KeyD ? 1 : 0) - (K.ArrowLeft || K.KeyA ? 1 : 0);
+    const move = (K.ArrowUp || K.KeyW ? 1 : 0) - (K.ArrowDown || K.KeyS ? 1 : 0);
+    G.walkYaw += turn * 2.1 * dt;
+    const canMove = G.walkAnim > 0.72;
+    const wantSpd = canMove ? (move > 0 ? 5.6 : (move < 0 ? -3.0 : 0)) : 0;
+    G.walkSpeed = damp(G.walkSpeed, wantSpd, 10, dt);
+    const dx = Math.sin(G.walkYaw), dz = -Math.cos(G.walkYaw);
+    S.p[0] += dx * G.walkSpeed * dt;
+    S.p[2] += dz * G.walkSpeed * dt;
+    const h = Course.height(S.p[0], S.p[2], 0.5), nn = Course.normal(S.p[0], S.p[2], 0.35);
+    S.p[1] = S.h = h;
+    S.n[0] = nn[0]; S.n[1] = nn[1]; S.n[2] = nn[2];
+    // Tangent along walking heading projected onto slope
+    let tx = dx, tz = dz, ty = -(nn[0] * tx + nn[2] * tz) / Math.max(0.2, nn[1]);
+    const tl = Math.hypot(tx, ty, tz) || 1;
+    S.t[0] = tx / tl; S.t[1] = ty / tl; S.t[2] = tz / tl;
+    S.r[0] = -S.t[2]; S.r[1] = 0; S.r[2] = S.t[0];
+    S.v[0] = S.t[0] * G.walkSpeed; S.v[1] = S.t[1] * G.walkSpeed; S.v[2] = S.t[2] * G.walkSpeed;
+    S.speed = Math.abs(G.walkSpeed); S.air = false; S.contact = true; S.e = 0; S.leg = 0; S.lean = 0; S.beta = 0;
+    if (Math.abs(G.walkSpeed) > 0.25) G.walkPhase += Math.abs(G.walkSpeed) * dt * 1.45;
+  }
+
   G.update = function (dt) {
     G.t += dt; let n = 0;
     if (G.mode === 'run') {
       G.runT += dt; acc += dt;
-      // (in slow motion the step shrinks with the clock: as many steps to a frame as at full speed, so the skier moves on every frame. With the
-      // step held at 1/120 s of game time, at a third of the speed a frame got one step or none by turns and the flight juddered)
-      // (and each frame's time is cut into equal steps of at most 1/120 s and spent whole: nothing carried over to the next frame. With a
-      // remainder carried, a frame got one step, the next three, as the clock eased: the owner still saw the flight stutter)
-      const ns = Math.min(Math.max(Math.ceil(acc / H - 1e-6), 1), 10), Hs = acc / ns; G.hs = Hs;
-      // (a boulder or a mound of packed snow beside the run is, to the body, only a low swell: Course.rockCap, while the physics and the
-      // forecast of the flight ask. The skis and legs below still follow the snow as it is drawn)
-      Course.rockCap = ROCK_CAP;
-      if (acc > 1e-7) for (let k = 0; k < ns; k++) { step(Hs, Input.u); acc -= Hs; n++; G.stepT = G.t - Math.max(acc, 0); if (G.onStep) G.onStep(S, Hs); }
-      acc = 0;
-      if (n === 10) acc = 0;
-      G.dist = -S.p[2]; G.drop = G.y0 - S.p[1]; if (S.speed > G.topSpeed) G.topSpeed = S.speed;
+      if (G.walkMode) {
+        stepWalk(dt);
+        acc = 0; n = 1;
+      } else {
+        const ns = Math.min(Math.max(Math.ceil(acc / H - 1e-6), 1), 10), Hs = acc / ns; G.hs = Hs;
+        Course.rockCap = ROCK_CAP;
+        if (acc > 1e-7) for (let k = 0; k < ns; k++) { step(Hs, Input.u); acc -= Hs; n++; G.stepT = G.t - Math.max(acc, 0); if (G.onStep) G.onStep(S, Hs); }
+        acc = 0;
+        if (n === 10) acc = 0;
+      }
+      G.dist = Course.resort && Course.startXZ ? Math.hypot(S.p[0] - Course.startXZ[0], S.p[2] - Course.startXZ[1]) : -S.p[2];
+      G.drop = G.y0 - S.p[1]; if (S.speed > G.topSpeed) G.topSpeed = S.speed;
+      if (!G.finished && !G.walkMode && !Course.loop) {
+        const atEnd = Course.resort && Course.finishXZ && typeof REVELSTOKE !== 'undefined'
+          ? (Math.hypot(S.p[0] - Course.finishXZ[0], S.p[2] - Course.finishXZ[1]) < 120 || REVELSTOKE.elevAtXZ(S.p[0], S.p[2]) <= 542)
+          : (Course.finishS > 0 && -S.p[2] >= Course.finishS);
+        if (atEnd) {
+          G.finished = true; G.events.push({ type: 'finish' });
+          if (G.onFinish) G.onFinish();
+        }
+      }
     }
     Course.rockCap = ROCK_CAP; G.nSteps = n; updateFlight(dt, n); Course.rockCap = 0; updatePose(dt); if (G.afterPose) G.afterPose(dt); updateCamera(dt);          // (afterPose: the replay puts the run's own pose back here, 93_replay.js)
   };

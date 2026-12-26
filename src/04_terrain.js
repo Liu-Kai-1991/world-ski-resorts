@@ -1215,14 +1215,26 @@ fn frag(v: VOut) -> FOut {
     let rc: vec3f = ra * (U.sunCol.rgb * saturate(dot(Nr, L)) * rockSh * (1.0 - 0.85 * ovK) + (rAmbTerm + fill * rFill + twiLight(Nr) + canyonBounce) * ao * (1.0 - 0.6 * ovK)) + U.sunCol.rgb * rSpec;
     col = mix(col, rc, rock * (1.0 - select(0.9 * lip, rrLedgeSnow * 0.96, M.alp.x > 1.5)));
   }
-  // distant forest reads as a dark speckled carpet with long shadows
-  let carpet: f32 = sm.w * smoothstep(390.0, 470.0, dist);
+  // distant forest: realistic snow-laden BC spruce canopy (cool dark conifer-slate clusters with snowpack peeking through — never flat astroturf green)
+  let carpet: f32 = smoothstep(0.16, 0.50, sm.w) * smoothstep(340.0, 520.0, dist);
   if (carpet > 0.001) {
-    let sp2: f32 = tex(tNoise, wxz / 61.0).z * 0.5 + d1.z * 0.5;
-    let k: f32 = smoothstep(0.30, 0.62, sp2 * (0.55 + sm.w));
-    let fc0: vec3f = mix(vec3f(0.035, 0.07, 0.06), vec3f(0.25, 0.30, 0.36), 0.35);
-    let fc: vec3f = mix(fc0, vec3f(0.012, 0.022, 0.020), step(0.5, M.alp.x)) * (U.sunCol.rgb * 0.35 + amb * mix(1.0, 0.55, step(0.5, M.alp.x)));
-    col = mix(col, fc, k * carpet * 0.85);
+    let cFine: f32 = tex(tNoise, wxz / 6.5).z;
+    let cClump: f32 = tex(tNoise, wxz / 16.0 + vec2f(0.37, 0.71)).x;
+    let cStand: f32 = tex(tNoise, wxz / 38.0 + vec2f(0.19, 0.53)).y;
+    let canopy: f32 = cFine * 0.45 + cClump * 0.35 + cStand * 0.20;
+    // Tree crowns occupy ~55-72% of forested slope; crisp snow shows in the gaps between conifers
+    let treeMask: f32 = smoothstep(0.30, 0.58, canopy * (0.72 + 0.42 * sm.w));
+    // Cool dark winter spruce/fir needles (deep slate-pine, heavily desaturated in winter light)
+    let darkPine: vec3f = vec3f(0.014, 0.028, 0.026);
+    let litPine: vec3f = vec3f(0.032, 0.056, 0.048);
+    let snowCrown: vec3f = vec3f(0.56, 0.63, 0.72);
+    let crownSnow: f32 = smoothstep(0.64, 0.86, cFine * 0.65 + cClump * 0.35) * smoothstep(0.55, 0.90, N.y);
+    let ndlT: f32 = saturate(dot(N, L));
+    let treeAlb: vec3f = mix(mix(darkPine, litPine, cFine), snowCrown, crownSnow * 0.52);
+    let fc: vec3f = treeAlb * (U.sunCol.rgb * (0.28 + 0.62 * ndlT) + amb * 0.78);
+    // Subtle conifer shadow darkening on the snow peeking between trees
+    let shadedSnow: vec3f = col * mix(1.0, 0.68, carpet * 0.65);
+    col = mix(shadedSnow, fc, treeMask * carpet * 0.86);
   }
   // the blowing snow itself: the same snow as the slope, in the air, lit by the same sun and sky, a little brighter toward the sun where
   // the light comes through it; and its crystals, carried along with it, each one a flash that travels down the slope

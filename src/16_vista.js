@@ -196,7 +196,63 @@ const Vista = (() => {
   V.activeBgTex = () => (typeof Course !== 'undefined' && Course.style === 'redrock') ? V.redBgTex : V.alpBgTex;
   V.activeBgSize = () => (typeof Course !== 'undefined' && Course.style === 'redrock') ? [V.redBgW || 2048, V.redBgH || 1143] : [V.alpBgW || 2048, V.alpBgH || 1143];
 
+  function buildFarRevelstoke(W, H) {
+    const R = REVELSTOKE;
+    const A = new Uint8ClampedArray(W * H * 4), B = new Uint8ClampedArray(W * H * 4);
+    const NR = 240, R0 = 3.5, R1 = 29.0, dr = Math.log(R1 / R0) / (NR - 1), del = (V.EL1 - V.EL0) / H;
+    const rad = new Float32Array(NR); for (let i = 0; i < NR; i++) rad[i] = R0 * Math.exp(i * dr);
+    const tanRow = new Float32Array(H); for (let k = 0; k < H; k++) tanRow[k] = Math.tan(V.EL1 - (k + 0.5) * del);
+    const dist = new Float32Array(H), sdx = Math.sin(Sky.az), sdz = -Math.cos(Sky.az);
+    const rowOf = t => (V.EL1 - Math.atan(t)) / del - 0.5;
+    // Viewer at mid-upper Mt. Mackenzie looking West (-z) across Columbia River valley toward the Monashee Mountains
+    const eyeE = 1950;
+    const revH = (xKm, zKm) => R.elevAtXZ(xKm * 1000, zKm * 1000) - eyeE - (xKm * xKm + zKm * zKm) * 0.0786;
+    let vis = 0;
+    for (let c = 0; c < W; c++) {
+      const az = -V.AZ + (c + 0.5) / W * 2 * V.AZ, dx = Math.sin(az), dz = -Math.cos(az);
+      dist.fill(0);
+      let maxT = Math.tan(V.EL0), tPrev = maxT, rPrev = R0, kBot = H;
+      for (let i = 0; i < NR; i++) {
+        const r = rad[i], t = revH(dx * r, dz * r) / (r * 1000);
+        if (t > maxT) {
+          const kTop = Math.max(0, Math.ceil(rowOf(t)));
+          for (let k = Math.min(kBot, H) - 1; k >= kTop; k--) {
+            const f = (tanRow[k] - tPrev) / (t - tPrev);
+            dist[k] = rPrev + (r - rPrev) * (f < 0 ? 0 : f > 1 ? 1 : f);
+          }
+          if (kTop < kBot) kBot = kTop;
+          maxT = t;
+        }
+        tPrev = t; rPrev = r;
+      }
+      const fr = rowOf(maxT) + 0.5, ks = Math.floor(fr), cov = ks + 1 - fr;
+      if (ks >= 0 && ks < H - 1 && dist[ks] === 0 && dist[ks + 1] > 0 && cov > 0.02) dist[ks] = dist[ks + 1];
+      let top = -1;
+      for (let k = 0; k < H; k++) {
+        const rr = dist[k]; if (rr <= 0) continue;
+        if (top < 0) top = k;
+        const x = dx * rr, z = dz * rr, e = 0.08;
+        const h0 = revH(x, z), gx = -(revH(x + e, z) - h0) / (e * 1000), gz = -(revH(x, z + e) - h0) / (e * 1000), il = 1 / Math.hypot(gx, 1, gz);
+        let hzn = -0.1; for (let s = 0; s < 4; s++) { const q = (revH(x + sdx * HS[s] * 0.25, z + sdz * HS[s] * 0.25) - h0) / (HS[s] * 250); if (q > hzn) hzn = q; }
+        const elevAbs = h0 + eyeE;
+        // Below 1800m: dark evergreen BC mountain forest; above 1900m: bright snow-capped alpine peaks & exposed cliff bands
+        const alpineSnow = smooth(1700, 2050, elevAbs);
+        const rock = (1 - alpineSnow) * 0.68 + smooth(0.88, 0.70, il) * 0.55;
+        const o = (k * W + c) * 4;
+        A[o] = 127.5 + 127.5 * gx * il; A[o + 1] = 127.5 + 127.5 * il; A[o + 2] = 127.5 + 127.5 * gz * il; A[o + 3] = 255 * (k === ks ? cov : 1);
+        B[o] = 255 * Math.max(0, Math.min(1, Math.log(Math.max(rr, 3.5) / 3.5) / Math.log(29 / 3.5)));
+        B[o + 1] = 255 * Math.max(0, Math.min(1, (hzn + 0.1) / 1.1));
+        B[o + 2] = 255 * Math.max(0, Math.min(1, rock));
+        B[o + 3] = 255;
+        vis++;
+      }
+      if (top > 0) { const s = (top * W + c) * 4; for (let k = top - 1; k >= 0; k--) { const o = (k * W + c) * 4; A[o] = A[s]; A[o + 1] = A[s + 1]; A[o + 2] = A[s + 2]; B[o] = B[s]; B[o + 1] = B[s + 1]; B[o + 2] = B[s + 2]; B[o + 3] = 255; } }
+    }
+    V.stats.farPx = vis;
+    return { A: new Uint8Array(A.buffer), B: new Uint8Array(B.buffer) };
+  }
   function buildFar(W, H) {
+    if (typeof Course !== 'undefined' && Course.resort && typeof REVELSTOKE !== 'undefined') return buildFarRevelstoke(W, H);
     const A = new Uint8ClampedArray(W * H * 4), B = new Uint8ClampedArray(W * H * 4);
     const NR = 320, R0 = 20, R1 = 190, dr = Math.log(R1 / R0) / (NR - 1), del = (V.EL1 - V.EL0) / H;
     const rad = new Float32Array(NR); for (let i = 0; i < NR; i++) rad[i] = R0 * Math.exp(i * dr);
